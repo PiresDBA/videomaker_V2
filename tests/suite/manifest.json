@@ -799,6 +799,56 @@
       "cmd": "python work/publicar_parte2.py",
       "mutating": true,
       "credentials": true
+    },
+    {
+      "id": "shorts_musical_praia",
+      "path": "work/gerar_shorts_praia_musical.py",
+      "category": "video",
+      "target": "Shorts 9:16 musical",
+      "purpose": "Gera os 3 Shorts do videoclipe musical da praia (3 refroes) sem avatares, com manifesto e SHA256.",
+      "cmd": "python work/gerar_shorts_praia_musical.py",
+      "mutating": true,
+      "credentials": false
+    },
+    {
+      "id": "verificar_shorts_musical",
+      "path": "work/verificar_shorts_musical.py",
+      "category": "video",
+      "target": "Shorts 9:16 musical",
+      "purpose": "Prova ausencia de avatares nos Shorts: PSNR contra o crop esperado do master + folha de contato.",
+      "cmd": "python work/verificar_shorts_musical.py",
+      "mutating": false,
+      "credentials": false
+    },
+    {
+      "id": "publicar_praia_musical",
+      "path": "work/publicar_praia_musical.py",
+      "category": "video",
+      "target": "YouTube PT",
+      "purpose": "Publica master 16:9 + 3 Shorts do videoclipe musical da praia (todo publico).",
+      "cmd": "python work/publicar_praia_musical.py",
+      "mutating": true,
+      "credentials": true
+    },
+    {
+      "id": "gerar_contato_master_praia",
+      "path": "work/gerar_contato_master_praia.py",
+      "category": "video",
+      "target": "Videoclipe musical praia",
+      "purpose": "Folha de contato do master final (1 frame a cada 20s) para auditoria visual.",
+      "cmd": "python work/gerar_contato_master_praia.py",
+      "mutating": false,
+      "credentials": false
+    },
+    {
+      "id": "marca_transparente_nvenc_praia",
+      "path": "work/marca_transparente_nvenc_praia.py",
+      "category": "video",
+      "target": "Videoclipe musical praia",
+      "purpose": "Aplica marca 'Frida & Luna' transparente + CTAs sem som via NVENC (regra de ouro #36).",
+      "cmd": "python work/marca_transparente_nvenc_praia.py",
+      "mutating": true,
+      "credentials": false
     }
   ]
 }
