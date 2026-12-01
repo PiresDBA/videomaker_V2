@@ -24,6 +24,8 @@ REQUIRED_FILES = (
     "core/script_engine.py",
     "core/viral_research.py",
     "core/youtube_publisher.py",
+    "core/cta_video_overlay.py",
+    "core/musical_layout.py",
     "tests/suite/manifest.json",
     "tests/suite/runner.py",
     "tests/suite/README.md",
@@ -105,7 +107,12 @@ def check_contract() -> list[str]:
     if 'ensure_account_cdp(acc, purpose="video"' not in fa_txt:
         errors.append("HOOK VIOLADO: failover de video deve abrir a conta sob demanda, uma por vez (Regra 34).")
     lm_txt = (ROOT / "core" / "logging_manager.py").read_text(encoding="utf-8", errors="replace")
-    for lm_sym in ("KEEP_UNCOMPACTED_PROJECTS = 3", "def rotate_project_logs", "def mark_project_completed", "ARCHIVE_UNPACKED_DIR"):
+    for lm_sym in (
+        "KEEP_UNCOMPACTED_PROJECTS = 3",
+        "def rotate_project_logs",
+        "def mark_project_completed",
+        "ARCHIVE_UNPACKED_DIR",
+    ):
         if lm_sym not in lm_txt:
             errors.append(f"HOOK VIOLADO: rotacao de logs sem a trava '{lm_sym}' (Regra 34).")
 
@@ -141,6 +148,54 @@ def check_contract() -> list[str]:
             "CONTRATO VIOLADO: core/motion_shorts.py deve manter SHORT_SPLIT_TOP_RATIO = 0.70, "
             "resolve_split_avatar_states, _SmoothAvatarPlayer e outro_guard."
         )
+
+    # Regra global: videoclipes musicais nunca usam avatares nos Shorts.
+    if "def is_musical_script" not in ms_txt or "with_avatars" not in ms_txt:
+        errors.append("HOOK VIOLADO: motion_shorts.py deve permitir Shorts musicais sem avatares.")
+    if "with_avatars=not is_musical_script(script_data)" not in pipe_txt:
+        errors.append("HOOK VIOLADO: pipeline_v2.py deve desligar avatares nos Shorts de videoclipes musicais.")
+    cta_txt = (ROOT / "core" / "cta_video_overlay.py").read_text(encoding="utf-8", errors="replace")
+    for symbol in ("CTA_LONG_MID_SECONDS = MUSICAL_CTA_INTERVAL_SECONDS",
+                   "CTA_LONG_AUDIO_MUTED = False", "def plan_long_music_ctas",
+                   "colorkey=0x00FF00:{CTA_SIMILARITY}:{CTA_BLEND}"):
+        if symbol not in cta_txt:
+            errors.append(f"HOOK VIOLADO: CTA do filme musical longo sem '{symbol}'.")
+    if re.search(r"\bdespill=", cta_txt):
+        errors.append("HOOK VIOLADO: core/cta_video_overlay.py nao pode aplicar 'despill' no CTA (pinta o sino).")
+
+    # 3c-bis. Regra 38: layout obrigatorio dos videoclipes musicais
+    # (intro + corpo + despedida real + CTA alpha a cada 60 s + CTA final com som).
+    ml_path = ROOT / "core" / "musical_layout.py"
+    ml_txt = ml_path.read_text(encoding="utf-8", errors="replace") if ml_path.exists() else ""
+    if not ml_txt:
+        errors.append("HOOK VIOLADO: core/musical_layout.py ausente (Regra 38 dos musicais).")
+    for symbol in (
+        "MUSICAL_CTA_INTERVAL_SECONDS = 60",
+        "MUSICAL_FINAL_CTA_SECONDS = 10",
+        "MUSICAL_REQUIRE_INTRO_VIDEO = True",
+        "MUSICAL_REQUIRE_OUTRO_VIDEO = True",
+        'MUSICAL_CTA_LAYER_MODE = "alpha_overlay"',
+        "def musical_cta_targets",
+        "def validate_musical_plan",
+        "def assert_musical_plan",
+        "def validate_timeline_inputs",
+        "def is_raw_cta_reference",
+        "def detect_green_baked_frames",
+    ):
+        if symbol not in ml_txt:
+            errors.append(f"HOOK VIOLADO: Regra 38 dos musicais sem '{symbol}' em core/musical_layout.py.")
+    if 'CTA_LONG_MID_SECONDS = MUSICAL_CTA_INTERVAL_SECONDS' not in cta_txt:
+        errors.append("HOOK VIOLADO: CTA de musical deve usar MUSICAL_CTA_INTERVAL_SECONDS (60 s), nao 300 s.")
+    # Scripts de montagem de musical nao podem colar o mp4 verde cru em xfade/concat.
+    for script in sorted((ROOT / "work").glob("montar_musical*.py")):
+        body = script.read_text(encoding="utf-8", errors="replace")
+        for pipe in ("xfade", "concat"):
+            for line in body.splitlines():
+                if pipe in line and ("like-com-som" in line or "like-sem-som" in line) and "cta_reference" not in line:
+                    errors.append(
+                        f"HOOK VIOLADO: {script.name} usa {pipe} com CTA verde cru "
+                        f"(use core.cta_video_overlay.render_overlay_clip)."
+                    )
 
     # 3d. Verifica auditoria cena-a-cena e trava de voz
     sa_txt = (ROOT / "core" / "scene_auditor.py").read_text(encoding="utf-8", errors="replace")

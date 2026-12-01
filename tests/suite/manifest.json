@@ -849,6 +849,116 @@
       "cmd": "python work/marca_transparente_nvenc_praia.py",
       "mutating": true,
       "credentials": false
+    },
+    {
+      "id": "montar_musical_campeonato",
+      "path": "work/montar_musical_campeonato.py",
+      "category": "video",
+      "target": "Videoclipe musical campeonato",
+      "purpose": "Monta o musical do campeonato (25 videos + musica, NVENC).",
+      "cmd": "python work/montar_musical_campeonato.py",
+      "mutating": true,
+      "credentials": false
+    },
+    {
+      "id": "marca_transparente_nvenc_campeonato",
+      "path": "work/marca_transparente_nvenc_campeonato.py",
+      "category": "video",
+      "target": "Videoclipe musical campeonato",
+      "purpose": "Aplica marca 'Frida & Luna' transparente + CTA sem som via NVENC (regra de ouro #36).",
+      "cmd": "python work/marca_transparente_nvenc_campeonato.py",
+      "mutating": true,
+      "credentials": false
+    },
+    {
+      "id": "montar_musical_campeonato_v2",
+      "path": "work/montar_musical_campeonato_v2.py",
+      "category": "video",
+      "target": "Videoclipe musical campeonato v2",
+      "purpose": "Monta musical v2: CTA-BOM_DIA + 25 videos (musica inteira) + CTA-Final (NVENC).",
+      "cmd": "python work/montar_musical_campeonato_v2.py",
+      "mutating": true,
+      "credentials": false
+    },
+    {
+      "id": "montar_musical_campeonato_v3",
+      "path": "work/montar_musical_campeonato_v3.py",
+      "category": "video",
+      "target": "Videoclipe musical campeonato v3",
+      "purpose": "Monta musical v3: CTA-BOM_DIA + todos os videos (musica inteira) + hold + CTA-Final (NVENC).",
+      "cmd": "python work/montar_musical_campeonato_v3.py",
+      "mutating": true,
+      "credentials": false
+    },
+    {
+      "id": "montar_musical_campeonato_v4",
+      "path": "work/montar_musical_campeonato_v4.py",
+      "category": "video",
+      "target": "Videoclipe musical campeonato v4",
+      "purpose": "Monta musical v4: total 3:00, CTA-BOM_DIA + videos + musica (fade) + crossfade 5s + CTA-com-som (ultimos 10s) + CTA-sem-som a cada 1 min.",
+      "cmd": "python work/montar_musical_campeonato_v4.py",
+      "mutating": true,
+      "credentials": false
+    },
+    {
+      "id": "montar_musical_campeonato_v5",
+      "path": "work/montar_musical_campeonato_v5.py",
+      "category": "video",
+      "target": "Videoclipe musical campeonato v5 (3:00)",
+      "purpose": "Monta o musical do campeonato com 3:00 exatos, crossfade 5s quando a musica acaba e CTAs como overlay chroma-key (sem som 60/120s, com som nos ultimos 10s) via core/cta_video_overlay.py.",
+      "cmd": "python work/montar_musical_campeonato_v5.py",
+      "mutating": true,
+      "credentials": false
+    },
+    {
+      "id": "montar_musical_campeonato_v6",
+      "path": "work/montar_musical_campeonato_v6.py",
+      "category": "video",
+      "target": "Videoclipe musical campeonato v6 (Regra 38)",
+      "purpose": "Layout completo da Regra 38: abertura CTA-BOM_DIA + 25 clipes Veo com a musica inteira + despedida real (despedida_subscribe) depois da musica + CTA alpha (sem som em 60/120s, com som fechando a musica) e marca Frida & Luna. Valida com core/musical_layout.assert_musical_plan e detect_green_baked_frames.",
+      "cmd": "python work/montar_musical_campeonato_v6.py",
+      "mutating": true,
+      "credentials": false
+    },
+    {
+      "id": "test_contrato_musical_layout",
+      "path": "tests/test_pipeline_v2.py",
+      "category": "nucleo",
+      "target": "Regra 38 (musicais: intro + despedida + CTA alpha a 60s)",
+      "purpose": "Prova que core/musical_layout exige video de abertura e despedida reais, reprova CTA verde cru/mp4 sem alpha e exige um CTA sem som a cada 60s ancorado no fim da musica.",
+      "cmd": "python -m unittest tests.test_pipeline_v2.TestVideomakerV2Unified.test_musical_layout_rule_intro_outro_and_alpha_ctas",
+      "mutating": false,
+      "credentials": false
+    },
+    {
+      "id": "gerar_shorts_campeonato_musical",
+      "path": "work/gerar_shorts_campeonato_musical.py",
+      "category": "video",
+      "target": "Shorts 9:16 musical campeonato v6",
+      "purpose": "Gera os 3 Shorts do videoclipe do campeonato (3 arcos da competicao) por crop vertical, sem avatares/PiP, recusando qualquer janela que invada os CTAs de 60/120s, o CTA final ou a despedida; grava shorts_musical_manifest.json com SHA256.",
+      "cmd": "python work/gerar_shorts_campeonato_musical.py",
+      "mutating": true,
+      "credentials": false
+    },
+    {
+      "id": "verificar_shorts_campeonato",
+      "path": "work/verificar_shorts_campeonato.py",
+      "category": "video",
+      "target": "Shorts 9:16 musical campeonato v6",
+      "purpose": "Prova ausencia de avatares nos 3 Shorts do campeonato: PSNR contra o crop vertical reconstruido do master, geometria 1080x1920@30fps, duracao e audio vivo (volumedetect longe de -91 dB), alem da folha de contato.",
+      "cmd": "python work/verificar_shorts_campeonato.py",
+      "mutating": false,
+      "credentials": false
+    },
+    {
+      "id": "publicar_campeonato_musical",
+      "path": "work/publicar_campeonato_musical.py",
+      "category": "video",
+      "target": "YouTube PT (master musical + Shorts)",
+      "purpose": "Publica o master 16:9 do videoclipe do campeonato e os 3 Shorts 9:16 (todo publico, selfDeclaredMadeForKids=False), com thumbnail do trofeu e descricoes que linkam o master; preserva os recibos e a thumbnail do episodio narrado.",
+      "cmd": "python work/publicar_campeonato_musical.py --privacy public",
+      "mutating": true,
+      "credentials": true
     }
   ]
 }

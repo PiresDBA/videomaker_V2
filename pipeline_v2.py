@@ -33,7 +33,7 @@ from core.media_studio import (
     generate_veo_videos_for_episode,
     select_veo_scenes,
 )
-from core.motion_shorts import export_3_shorts_pack
+from core.motion_shorts import export_3_shorts_pack, is_musical_script
 from core.pacing_planner import build_pacing_plan
 from core.scene_auditor import generate_and_audit_scenes
 from core.script_engine import generate_script, normalize_script_records, validate_script_schema
@@ -554,6 +554,7 @@ def run_pipeline(args: argparse.Namespace) -> int:
                     slug,
                     hook_badge=script_data["thumb_hook"],
                     target_seconds=getattr(args, "short_seconds", None),
+                    with_avatars=not is_musical_script(script_data),
                 )
                 print(f"3 Shorts Split 70/30 prontos ({len(shorts_list)}):", [s.name for s in shorts_list], flush=True)
             else:

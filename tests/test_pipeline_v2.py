@@ -1890,5 +1890,102 @@ class TestVideomakerV2Unified(unittest.TestCase):
         self.assertEqual(pv.recommend_target_minutes(0, 0), SHORT_EPISODE_TARGET_MINUTES)
 
 
+    def test_musical_shorts_never_use_avatars(self):
+        """Regra global: videoclipes musicais geram Shorts verticais sem PiP/avatares."""
+        from pathlib import Path
+        from unittest import mock
+        from core import motion_shorts as ms
+
+        self.assertTrue(ms.is_musical_script({"title": "Frida e Luna — Videoclipe Musical"}))
+        self.assertTrue(ms.is_musical_script({"format": "musical"}))
+        self.assertFalse(ms.is_musical_script({"title": "Frida e Luna no parque"}))
+
+        with mock.patch.object(ms, "export_motion_short_9_16", return_value=Path("short.mp4")) as render:
+            result = ms.export_split_short_70_30(
+                Path("master.mp4"), [], Path("short.mp4"), 10.0, 40.0,
+                hook_badge="NATAL MÁGICO!", variant="hook", with_avatars=False,
+            )
+        self.assertEqual(result, Path("short.mp4"))
+        render.assert_called_once()
+        self.assertEqual(render.call_args.kwargs["window_override"], (10.0, 40.0))
+        self.assertEqual(render.call_args.kwargs["engine"], "motion_hud")
+
+        from core.youtube_publisher import build_short_pt_metadata
+        title, description, tags = build_short_pt_metadata(
+            {"title": "Frida e Luna no Natal — Videoclipe Musical", "thumb_hook": "O TRENÓ DO CORAÇÃO!"},
+            "01_hook",
+            main_video_url="https://youtu.be/xXtQQfhmQnM",
+        )
+        self.assertIn("Natal", title)
+        self.assertIn("Papai Noel", description)
+        self.assertIn("https://youtu.be/xXtQQfhmQnM", description)
+        self.assertIn("natal", tags)
+
+        space_title, space_desc, space_tags = build_short_pt_metadata(
+            {"title": "Luninha e Fridóca no Espaço V2: O Clube das Estrelas (VIDEOCLIPE)", "thumb_hook": "O CLUBE DAS ESTRELAS!"},
+            "01_hook",
+            main_video_url="https://youtu.be/DnaG4B8WXOw",
+        )
+        self.assertIn("Espaço", space_title)
+        self.assertNotIn("Natal", space_title)
+        self.assertIn("ClubeDasEstrelas", space_desc)
+        self.assertIn("espaco", space_tags)
+
+    def test_musical_layout_rule_intro_outro_and_alpha_ctas(self):
+        """Regra 38: musical exige intro + despedida reais e CTA alpha a cada 60s."""
+        from core.musical_layout import (
+            MUSICAL_CTA_INTERVAL_SECONDS,
+            MusicalLayoutError,
+            assert_musical_plan,
+            is_raw_cta_reference,
+            musical_cta_targets,
+            validate_musical_plan,
+            validate_timeline_inputs,
+        )
+
+        self.assertEqual(MUSICAL_CTA_INTERVAL_SECONDS, 60)
+        # A despedida entra depois da musica: o CTA final fecha a musica, nao o filme.
+        self.assertEqual(musical_cta_targets(196.535, music_end=189.705), [60.0, 120.0])
+        self.assertEqual(musical_cta_targets(196.535), [60.0, 120.0, 180.0])
+
+        plan = {
+            "intro": {"path": "AGENTS.md", "duration": 7.9},
+            "body": {"duration": 182.805, "end": 189.705},
+            "outro": {"path": "CONTRATO_MOTOR_V2.md", "duration": 7.83},
+            "overlay_mode": "alpha_overlay",
+            "final_cta_anchor": "music_end",
+            "events": [
+                {"position": "middle", "timeline_start": 60.0, "duration": 4.5,
+                 "path": str(Path(self._tmp_root()) / "a.mov"), "mode": "alpha_overlay"},
+                {"position": "middle", "timeline_start": 120.0, "duration": 4.5,
+                 "path": str(Path(self._tmp_root()) / "b.mov"), "mode": "alpha_overlay"},
+                {"position": "final", "timeline_start": 179.705, "duration": 10.0,
+                 "path": str(Path(self._tmp_root()) / "c.mov"), "mode": "alpha_overlay"},
+            ],
+        }
+        self.assertEqual(validate_musical_plan(plan, total_duration=196.535), [])
+        assert_musical_plan(plan, total_duration=196.535)
+
+        # Sem video de apresentacao e sem despedida real: reprova.
+        broken = dict(plan, intro={}, outro={"path": "reels/like-com-som.mp4", "duration": 10.0})
+        errors = validate_musical_plan(broken, total_duration=196.535)
+        self.assertTrue(any("apresentacao" in e for e in errors))
+        self.assertTrue(any("despedida" in e for e in errors))
+
+        # CTA verde cru nunca entra na timeline.
+        self.assertTrue(is_raw_cta_reference("assets/reference/overlays/like-sem-som.mp4"))
+        self.assertTrue(validate_timeline_inputs(["assets/reference/overlays/like-com-som.mp4"]))
+        self.assertEqual(validate_timeline_inputs(["intro_720.mp4", "body_01.mp4"]), [])
+
+        # Overlay sem canal alpha (mp4) tambem reprova.
+        baked = dict(plan, events=[dict(e, path="cta.mp4") for e in plan["events"]])
+        self.assertTrue(validate_musical_plan(baked, total_duration=196.535))
+        with self.assertRaises(MusicalLayoutError):
+            assert_musical_plan(baked, total_duration=196.535)
+
+    @staticmethod
+    def _tmp_root() -> str:
+        return tempfile.gettempdir()
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
