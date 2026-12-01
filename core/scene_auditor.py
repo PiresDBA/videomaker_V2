@@ -34,7 +34,7 @@ from core.media_studio import (  # noqa: E402
     generate_single_veo_video,
     sanitize_image_prompt,
 )
-from core.script_engine import _get_google_keys, normalize_script_records  # noqa: E402
+from core.script_engine import get_google_keys, normalize_script_records  # noqa: E402
 
 # Perfis de auditoria. "light" libera o que e minimamente utilizavel (gerar video/image custa credito/dinheiro);
 # so bloqueia o que e realmente tosco. "strict" mantem a regra antiga, fail-closed em todas as checagens.
@@ -73,7 +73,7 @@ def _probe_dur(path: Path) -> float:
 
 
 def _extract_video_keyframes(video_path: Path, out_dir: Path, prefix: str, count: int = 3) -> list[Path]:
-    dur = max(0.5, _probe_dur(video_path))
+    dur = max(0.5, probe_dur(video_path))
     out_dir.mkdir(parents=True, exist_ok=True)
     fracs = [0.2, 0.55, 0.85][:max(1, count)]
     frames: list[Path] = []
@@ -161,7 +161,7 @@ def _extract_stills_for_veo_subclips(
     """Extrai frames 1920x1080 do video Veo aprovado para sub-clips _p2/_p3 sem gerar imagens extras."""
     if not video_path.exists() or len(sc_clips) <= 1:
         return
-    dur = max(1.0, _probe_dur(video_path))
+    dur = max(1.0, probe_dur(video_path))
     extra_clips = sc_clips[1:]
     for idx, clip in enumerate(extra_clips, 1):
         dst = images_dir / f"{clip['clip_id']}.jpg"
@@ -285,7 +285,7 @@ def audit_scene_visual_with_vision(
             }
 
     is_video = bool(is_video_keyframes or len(valid_frames) > 1)
-    keys = _get_google_keys()
+    keys = get_google_keys()
     if not keys:
         return {
             "checked": False,
@@ -295,7 +295,7 @@ def audit_scene_visual_with_vision(
             "fix_prompt_hint": "",
         }
 
-    matched_sec = _scene_matching_secondary_chars(scene, secondary_characters)
+    matched_sec = scene_matching_secondary_chars(scene, secondary_characters)
     sec_desc = "; ".join(
         f"{s.get('name')}: {s.get('description')}"
         for s in matched_sec
@@ -366,9 +366,9 @@ def audit_scene_visual_with_vision(
 
     parts: list[dict[str, Any]] = [{"text": prompt}]
     for fp in valid_frames[:3]:
-        parts.append({"inlineData": {"mimeType": "image/jpeg", "data": _encode_vision_jpeg_b64(fp)}})
+        parts.append({"inlineData": {"mimeType": "image/jpeg", "data": encode_vision_jpeg_b64(fp)}})
     if anchor_prop_image and anchor_prop_image.exists() and anchor_prop_image not in valid_frames:
-        parts.append({"inlineData": {"mimeType": "image/jpeg", "data": _encode_vision_jpeg_b64(anchor_prop_image)}})
+        parts.append({"inlineData": {"mimeType": "image/jpeg", "data": encode_vision_jpeg_b64(anchor_prop_image)}})
 
     payload = json.dumps({
         "contents": [{"parts": parts}],
@@ -421,7 +421,7 @@ def audit_scene_visual_with_vision(
                     else:
                         # Perfil light: só bloqueia defeitos gravíssimos. Ação/objeto/pausa diferentes são
                         # aceitos porque o материал já foi pago e descartá-lo desperdiça crédito.
-                        ok = not hard and not _is_hard_block(str(res.get("reason") or ""), chars_ok, location_ok)
+                        ok = not hard and not is_hard_block(str(res.get("reason") or ""), chars_ok, location_ok)
                         res["relaxed_checks"] = [
                             name for name, passed in (
                                 ("narration", narration_ok), ("location", location_ok),
@@ -708,7 +708,7 @@ def generate_and_audit_scenes(
             vis = audit_scene_visual_with_vision(
                 [dst],
                 sc,
-                secondary_characters=_scene_matching_secondary_chars(sc, sec_chars),
+                secondary_characters=scene_matching_secondary_chars(sc, sec_chars),
                 story_props=matched_props,
                 anchor_prop_image=anchor_for_vision,
                 strict_vision=strict_vision,
@@ -852,16 +852,16 @@ def generate_and_audit_scenes(
                         if cached_vid is not None:
                             v_vis = cached_vid
                             v_approved = True
-                            _extract_stills_for_veo_subclips(v_mp4, sc_clips, images_dir)
+                            extract_stills_for_veo_subclips(v_mp4, sc_clips, images_dir)
                             print(f"  [AUDIT-CACHE] {sid}.mp4: reaprovado do cache ({cached_vid.get('reason', 'OK')})", flush=True)
                             break
 
                     with tempfile.TemporaryDirectory() as td:
-                        kf = _extract_video_keyframes(v_mp4, Path(td), sid, count=3)
+                        kf = extract_video_keyframes(v_mp4, Path(td), sid, count=3)
                         v_vis = audit_scene_visual_with_vision(
                             kf,
                             sc,
-                            secondary_characters=_scene_matching_secondary_chars(sc, sec_chars),
+                            secondary_characters=scene_matching_secondary_chars(sc, sec_chars),
                             story_props=matched_props,
                             anchor_prop_image=prop_refs[0] if prop_refs else None,
                             strict_vision=strict_vision,
@@ -880,7 +880,7 @@ def generate_and_audit_scenes(
                             v_vis,
                             audio_heard_pt=heard_by_scene.get(sid, ""),
                         )
-                        _extract_stills_for_veo_subclips(v_mp4, sc_clips, images_dir)
+                        extract_stills_for_veo_subclips(v_mp4, sc_clips, images_dir)
                         print(f"  [AUDIT-VIDEO] {sid}.mp4: APROVADO ({v_vis.get('reason', 'OK')})", flush=True)
                         break
 
@@ -1019,3 +1019,11 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+# Public aliases (prefer these over underscored names)
+encode_vision_jpeg_b64 = _encode_vision_jpeg_b64
+extract_stills_for_veo_subclips = _extract_stills_for_veo_subclips
+extract_video_keyframes = _extract_video_keyframes
+is_hard_block = _is_hard_block
+probe_dur = _probe_dur
+scene_matching_secondary_chars = _scene_matching_secondary_chars

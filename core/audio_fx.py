@@ -159,7 +159,7 @@ def resolve_sfx_file(sfx_hint: str | None) -> tuple[Path | None, str]:
             return obter_efeito_sonoro("whoosh_fast/crisp", origem="earshot"), "earshot"
 
     low = hint.lower()
-    for key, (eid, _dur) in EARSHOT_DEFAULTS.items():
+    for key, (eid, video_duration) in EARSHOT_DEFAULTS.items():
         if key in low:
             return obter_efeito_sonoro(eid, origem="earshot"), "earshot"
 
@@ -338,7 +338,7 @@ def build_sfx_stem(
         if last_act is not None and act != last_act:
             path_trans, _ = resolve_sfx_file("slide whistle")
             if path_trans:
-                slot_act = _find_pause_slot_for_window(max(0.0, sc_start - 0.8), sc_start + 0.15, local_pauses, min_slot_s=0.22, prefer_end=False)
+                slot_act = find_pause_slot_for_window(max(0.0, sc_start - 0.8), sc_start + 0.15, local_pauses, min_slot_s=0.22, prefer_end=False)
                 if slot_act:
                     events.append((slot_act[0], path_trans, min(sfx_volume, 0.26), slot_act[1]))
                     last_event_ts = slot_act[0]
@@ -347,7 +347,7 @@ def build_sfx_stem(
 
         # Regra 16: ate 3 foleys por cena, cada um na pausa real mais proxima do instante da piada.
         budget = MAX_COMEDY_FOLEYS - (1 if act_transition_used else 0)
-        hits = _infer_semantic_foleys(sc)[:budget]
+        hits = infer_semantic_foleys(sc)[:budget]
         if not hits:
             continue
 
@@ -361,7 +361,7 @@ def build_sfx_stem(
             if not path_sfx:
                 continue
             w_start, w_end, prefer_end = windows[min(j, len(windows) - 1)]
-            slot = _find_pause_slot_for_window(w_start, w_end, local_pauses, min_slot_s=0.22, prefer_end=prefer_end)
+            slot = find_pause_slot_for_window(w_start, w_end, local_pauses, min_slot_s=0.22, prefer_end=prefer_end)
             if slot is None:
                 if not local_pauses:
                     # Fallback sintetico quando nao ha WAV de narracao (testes unitarios)
@@ -421,7 +421,7 @@ def build_sfx_stem(
     for ts, p, vol, max_dur in events:
         if p not in norm_cache:
             try:
-                norm_cache[p] = _normalize_sfx_to_wav(p)
+                norm_cache[p] = normalize_sfx_to_wav(p)
             except Exception:
                 norm_cache[p] = p
         p_use = norm_cache[p]
@@ -535,4 +535,7 @@ def run_earshot_critique(media_path: Path, video_path: Path | None = None, fast:
     except Exception as exc:
         return {"ran": False, "reason": str(exc)[:180]}
 
-
+# Public aliases (prefer these over underscored names)
+find_pause_slot_for_window = _find_pause_slot_for_window
+infer_semantic_foleys = _infer_semantic_foleys
+normalize_sfx_to_wav = _normalize_sfx_to_wav

@@ -353,7 +353,7 @@ def audit_delivery(
         clips = scenes[sid]
         p1 = next((c for c in clips if c["clip_id"].endswith("_p1")), clips[0])
         t = (float(p1.get("start") or 0) + float(p1.get("end") or 0)) / 2
-        frame = _extract(out_16_9, t, work / f"{sid}.png")
+        frame = extract_frame(out_16_9, t, work / f"{sid}.png")
         if frame is None:
             issues.append(f"cine {sid}: nao foi possivel extrair frame em t={t:.2f}s")
             continue
@@ -364,7 +364,7 @@ def audit_delivery(
         refs = [p for p in refs if p.exists()]
         vids = sorted(videos_dir.glob(f"{sid}*.mp4")) if videos_dir.exists() else []
         for v in vids[:3]:
-            rv = _extract(v, min(2.0, max(0.3, _dur(v) * 0.3)), work / f"ref_{sid}_{v.stem}.png")
+            rv = extract_frame(v, min(2.0, max(0.3, video_duration(v) * 0.3)), work / f"ref_{sid}_{v.stem}.png")
             if rv:
                 refs.append(rv)
         if not refs:
@@ -430,14 +430,14 @@ def audit_delivery(
             )
 
     # 4. DESPEDIDA / CTA
-    total = _dur(out_16_9)
-    final_frame = _extract(out_16_9, max(0.0, total - 0.5), work / "final.png")
+    total = video_duration(out_16_9)
+    final_frame = extract_frame(out_16_9, max(0.0, total - 0.5), work / "final.png")
     refs = [p for p in (CTA_REF_PATH, CTA_REF_ALT) if p.exists()]
     # Despedida canonica (Regra 25): o reference dinamico do novo video vale mais
     # que os JPGs das despedidas antigas — senao uma despedida nova e correta
     # seria reprovada por nao se parecer com a antiga.
     if GOODBYE_VIDEO_PATH.exists() and GOODBYE_VIDEO_PATH.stat().st_size > 1000:
-        dyn = _extract(GOODBYE_VIDEO_PATH, max(0.0, _dur(GOODBYE_VIDEO_PATH) - 0.6),
+        dyn = extract_frame(GOODBYE_VIDEO_PATH, max(0.0, video_duration(GOODBYE_VIDEO_PATH) - 0.6),
                        work / "cta_canonical_ref.png")
         if dyn:
             refs = [dyn] + refs
@@ -481,7 +481,7 @@ def audit_delivery(
             issues.append("CTA: tolerancia do chroma key diferente de 0.28")
         for e in evs:
             t = float(e.get("timeline_start") or 0)
-            f = _extract(out_16_9, t + min(1.0, float(e.get("duration") or 1.0) / 2),
+            f = extract_frame(out_16_9, t + min(1.0, float(e.get("duration") or 1.0) / 2),
                          work / f"cta_{e.get('position', 'x')}.png")
             if not f:
                 issues.append(f"CTA: nao foi possivel extrair frame do overlay {e.get('position')}")

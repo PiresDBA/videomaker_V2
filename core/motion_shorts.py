@@ -586,9 +586,9 @@ def _build_per_frame_speaker_and_levels(
     n_frames: int,
 ) -> tuple[list[str], list[int]]:
     """Mapeia cada frame para (speaker, level) usando o WAV isolado da fala de Frida/Luna quando disponivel."""
-    from core.avatar_studio import _compute_speech_levels
+    from core.avatar_studio import compute_speech_levels
 
-    fallback_levels = _compute_speech_levels(wav_fallback, fps, n_frames, threshold=0.015, silence_ms=420) if wav_fallback.exists() else [0] * n_frames
+    fallback_levels = compute_speech_levels(wav_fallback, fps, n_frames, threshold=0.015, silence_ms=420) if wav_fallback.exists() else [0] * n_frames
 
     speakers = ["narrador"] * n_frames
     levels = [0] * n_frames
@@ -622,7 +622,7 @@ def _build_per_frame_speaker_and_levels(
         if scene_wav and scene_wav.is_file():
             sc_total_frames = max(1, int(round(sdur * fps)))
             try:
-                scene_levels = _compute_speech_levels(scene_wav, fps, sc_total_frames, threshold=0.015, silence_ms=420)
+                scene_levels = compute_speech_levels(scene_wav, fps, sc_total_frames, threshold=0.015, silence_ms=420)
             except Exception:
                 scene_levels = None
 
@@ -720,10 +720,10 @@ def _render_split_bottom_stage(
     import cv2
     import numpy as np
     from config import AVATAR_PROFILES, VIDEO_FPS
-    from core.avatar_studio import _index_character_bank, _make_card_mask
+    from core.avatar_studio import index_character_bank, make_card_mask
 
-    frida_bank = _index_character_bank("frida")
-    luna_bank = _index_character_bank("luna")
+    frida_bank = index_character_bank("frida")
+    luna_bank = index_character_bank("luna")
     if not frida_bank or not luna_bank:
         return None
 
@@ -740,15 +740,15 @@ def _render_split_bottom_stage(
 
     # Card reduzido para caber inteiro acima da zona segura (cy=145, card=250 -> y 20..270)
     card_sz = 250
-    card_mask = _make_card_mask(card_sz)
+    card_mask = make_card_mask(card_sz)
     in_sz = card_sz - 2 * card_mask["margin"]
     alpha_f = (card_mask["alpha"].astype(np.float32) / 255.0)[:, :, None]
 
-    bg_base = _build_bottom_playful_backdrop(w, h, variant)
-    badge_frida = _make_sticker_badge_bgra("FRIDA", (245, 158, 11), (120, 53, 15), w=180, h=44)
-    badge_luna = _make_sticker_badge_bgra("LUNA", (6, 182, 212), (22, 78, 99), w=180, h=44)
-    badge_talk_f = _make_sticker_badge_bgra("FALANDO!", (255, 77, 109), (125, 18, 48), w=170, h=40)
-    badge_talk_l = _make_sticker_badge_bgra("FALANDO!", (139, 92, 246), (62, 24, 128), w=170, h=40)
+    bg_base = build_bottom_playful_backdrop(w, h, variant)
+    badge_frida = make_sticker_badge_bgra("FRIDA", (245, 158, 11), (120, 53, 15), w=180, h=44)
+    badge_luna = make_sticker_badge_bgra("LUNA", (6, 182, 212), (22, 78, 99), w=180, h=44)
+    badge_talk_f = make_sticker_badge_bgra("FALANDO!", (255, 77, 109), (125, 18, 48), w=170, h=40)
+    badge_talk_l = make_sticker_badge_bgra("FALANDO!", (139, 92, 246), (62, 24, 128), w=170, h=40)
 
     # Estrelinhas tambem limitadas a y <= 250 (nunca na zona segura)
     sparkle_pts = [
@@ -824,14 +824,14 @@ def _render_split_bottom_stage(
             _paste_card(frame, lu_img, 795, 145, l_turn, prof_l, (240, 225, 45))
 
             # Badges de identificacao colados logo abaixo do card, ainda dentro da zona segura
-            _alpha_paste_bgra(frame, badge_frida, 285, 250)
-            _alpha_paste_bgra(frame, badge_luna, 795, 250)
+            alpha_paste_bgra(frame, badge_frida, 285, 250)
+            alpha_paste_bgra(frame, badge_luna, 795, 250)
 
             # Badge FALANDO! no topo do palco (y local ~30)
             if f_turn:
-                _alpha_paste_bgra(frame, badge_talk_f, 285, 34)
+                alpha_paste_bgra(frame, badge_talk_f, 285, 34)
             elif l_turn:
-                _alpha_paste_bgra(frame, badge_talk_l, 795, 34)
+                alpha_paste_bgra(frame, badge_talk_l, 795, 34)
 
             vw.write(frame)
     finally:
@@ -978,3 +978,8 @@ def export_3_shorts_pack(
     if out_paths and out_paths[0].exists():
         shutil.copy2(out_paths[0], compat)
     return out_paths
+
+# Public aliases (prefer these over underscored names)
+alpha_paste_bgra = _alpha_paste_bgra
+build_bottom_playful_backdrop = _build_bottom_playful_backdrop
+make_sticker_badge_bgra = _make_sticker_badge_bgra

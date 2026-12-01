@@ -46,7 +46,7 @@ def _concat_xfade(parts: list[Path], out: Path, fade: float = 0.4) -> None:
         cmd += ["-i", str(p)]
     filters = [f"[{i}:v]fps={VIDEO_FPS},settb=AVTB,format=yuv420p,setpts=PTS-STARTPTS[s{i}]"
                for i in range(len(parts))]
-    durs = [_probe(p) for p in parts]
+    durs = [probe(p) for p in parts]
     prev, cum = "[s0]", durs[0]
     for i in range(1, len(parts)):
         lbl = "[vout]" if i == len(parts) - 1 else f"[x{i}]"
@@ -68,11 +68,11 @@ def prepare_goodbye(proj_dir: Path, target_seconds: float = 7.5) -> dict[str, An
     work.mkdir(parents=True, exist_ok=True)
 
     if GOODBYE_VIDEO_PATH.exists() and GOODBYE_VIDEO_PATH.stat().st_size > 1000:
-        d = _probe(GOODBYE_VIDEO_PATH)
+        d = probe(GOODBYE_VIDEO_PATH)
         start = min(0.5, max(0.0, d - target_seconds))
         _trim_silent(GOODBYE_VIDEO_PATH, start, min(target_seconds, d - start), out)
         return {"source": "canonical", "path": str(GOODBYE_VIDEO_PATH),
-                "duration": round(_probe(out), 3), "audio": "muted"}
+                "duration": round(probe(out), 3), "audio": "muted"}
 
     # Ponte legada — será reprovada se o clipe antigo estiver na blacklist.
     if not LEGACY_CONFETE.exists() or not LEGACY_SUBSCRIBE.exists():
@@ -84,8 +84,12 @@ def prepare_goodbye(proj_dir: Path, target_seconds: float = 7.5) -> dict[str, An
     tmp2 = work / "_gb2.mp4"
     _trim_silent(LEGACY_CONFETE, 0.6, 1.6, tmp1)
     _trim_silent(LEGACY_SUBSCRIBE, 1.4, 5.0, tmp2)
-    _concat_xfade([tmp1, tmp2], out, fade=0.4)
+    concat_xfade([tmp1, tmp2], out, fade=0.4)
     tmp1.unlink(missing_ok=True)
     tmp2.unlink(missing_ok=True)
     return {"source": "legacy", "path": str(LEGACY_SUBSCRIBE),
-            "duration": round(_probe(out), 3), "audio": "muted"}
+            "duration": round(probe(out), 3), "audio": "muted"}
+
+# Public aliases (prefer these over underscored names)
+concat_xfade = _concat_xfade
+probe = _probe

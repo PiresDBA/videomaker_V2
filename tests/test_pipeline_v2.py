@@ -153,7 +153,7 @@ class TestVideomakerV2Unified(unittest.TestCase):
     def test_mixed_mp4_and_jpg_subclip_resolution(self):
         import subprocess
         from config import AVATAR_PROFILES, FFMPEG_EXE
-        from core.video_assembler import _resolve_clip_video, render_motion_video_subclip
+        from core.video_assembler import resolve_clip_video, render_motion_video_subclip
 
         with tempfile.TemporaryDirectory() as td:
             td_p = Path(td)
@@ -167,9 +167,9 @@ class TestVideomakerV2Unified(unittest.TestCase):
                  "-c:v", "libx264", "-pix_fmt", "yuv420p", str(sample_vid)],
                 check=True,
             )
-            found = _resolve_clip_video({"clip_id": "sc_01_p1", "scene_id": "sc_01"}, imgs)
+            found = resolve_clip_video({"clip_id": "sc_01_p1", "scene_id": "sc_01"}, imgs)
             self.assertEqual(found, sample_vid)
-            self.assertIsNone(_resolve_clip_video({"clip_id": "sc_02_p1", "scene_id": "sc_02"}, imgs))
+            self.assertIsNone(resolve_clip_video({"clip_id": "sc_02_p1", "scene_id": "sc_02"}, imgs))
             out_seg = td_p / "seg.mp4"
             render_motion_video_subclip(sample_vid, 0.0, 2.0, out_seg, pts_factor=1.0)
             self.assertTrue(out_seg.exists() and out_seg.stat().st_size > 10000)
@@ -201,8 +201,8 @@ class TestVideomakerV2Unified(unittest.TestCase):
                 old_ls = fa.FLOW_LEARNED_SESSIONS
                 try:
                     fa.FLOW_LEARNED_SESSIONS = td_p / "flow_learned_sessions.json"
-                    fa._save_learned_sessions({"sessions": {"acc_2": {"email": "u2@gmail.com", "clicks": [{"text": "Novo projeto"}]}}})
-                    loaded = fa._load_learned_sessions()
+                    fa.save_learned_sessions({"sessions": {"acc_2": {"email": "u2@gmail.com", "clicks": [{"text": "Novo projeto"}]}}})
+                    loaded = fa.load_learned_sessions()
                     self.assertEqual(loaded["sessions"]["acc_2"]["email"], "u2@gmail.com")
                 finally:
                     fa.FLOW_LEARNED_SESSIONS = old_ls
@@ -211,7 +211,7 @@ class TestVideomakerV2Unified(unittest.TestCase):
 
         fc_src = (ROOT / "core" / "flow_continuity.py").read_text(encoding="utf-8")
         self.assertNotIn("Fallback: selecionando 1a midia", fc_src)
-        self.assertGreaterEqual(fc_src.count("await _wait_for_inflight_flow_generation"), 2)
+        self.assertGreaterEqual(fc_src.count("await wait_for_inflight_flow_generation"), 2)
 
     def test_flow_video_failover_opens_accounts_sequentially(self):
         """Regra 34: abre uma conta, falha, libera e so entao abre a proxima."""
@@ -310,8 +310,8 @@ class TestVideomakerV2Unified(unittest.TestCase):
             with mock.patch.object(fa, "FLOW_RUNTIME_DIR", runtime), \
                  mock.patch.object(fa, "FLOW_ACCOUNT_LOCKS_DIR", root / "locks"), \
                  mock.patch.object(fa, "log_flow_event"), \
-                 mock.patch.object(fa, "_process_command_line", return_value=cmdline), \
-                 mock.patch.object(fa, "_is_pid_alive", side_effect=[True, False]), \
+                 mock.patch.object(fa, "process_command_line", return_value=cmdline), \
+                 mock.patch.object(fa, "is_pid_alive", side_effect=[True, False]), \
                  mock.patch.object(fa.subprocess, "run") as taskkill:
                 self.assertTrue(fa.release_account_chrome(account, reason="test"))
                 taskkill.assert_called_once()
@@ -331,8 +331,8 @@ class TestVideomakerV2Unified(unittest.TestCase):
             with mock.patch.object(fa, "FLOW_RUNTIME_DIR", runtime), \
                  mock.patch.object(fa, "FLOW_ACCOUNT_LOCKS_DIR", root / "locks"), \
                  mock.patch.object(fa, "log_flow_event"), \
-                 mock.patch.object(fa, "_is_pid_alive", return_value=True), \
-                 mock.patch.object(fa, "_process_command_line", return_value="chrome.exe --user-data-dir=outro-perfil"), \
+                 mock.patch.object(fa, "is_pid_alive", return_value=True), \
+                 mock.patch.object(fa, "process_command_line", return_value="chrome.exe --user-data-dir=outro-perfil"), \
                  mock.patch.object(fa.subprocess, "run") as taskkill:
                 self.assertFalse(fa.release_account_chrome(account, reason="test"))
                 taskkill.assert_not_called()
@@ -558,7 +558,7 @@ class TestVideomakerV2Unified(unittest.TestCase):
         self.assertLess(wins[2]["end"], fake_clips[-2]["start"] + 0.5)
 
     def test_voice_lock_story_props_at_mentions_and_veo_selection(self):
-        from core.flow_continuity import _inject_at_character_mentions
+        from core.flow_continuity import inject_at_character_mentions
         from core.media_studio import select_veo_scenes
         from core.scene_auditor import audit_voice_consistency
 
@@ -594,7 +594,7 @@ class TestVideomakerV2Unified(unittest.TestCase):
         )
         self.assertIn("Round red velvet dog bed with gold hearts", p["positive"])
         self.assertIn("@Pipoca", p["positive"])
-        flow_txt = _inject_at_character_mentions("running in park", ["char:Frida", "char:Pipoca"])
+        flow_txt = inject_at_character_mentions("running in park", ["char:Frida", "char:Pipoca"])
         self.assertTrue(flow_txt.startswith("@Frida @Pipoca:"))
 
         # 3. Selecao de 10 cenas para Veo 3.1 Lite (8s cada)
@@ -648,7 +648,7 @@ class TestVideomakerV2Unified(unittest.TestCase):
             arr = np.full((360, 640, 3), 140, dtype=np.uint8)
             Image.fromarray(arr).save(dummy_jpg, quality=92)
 
-            with mock.patch.object(scene_auditor, "_get_google_keys", return_value=[]):
+            with mock.patch.object(scene_auditor, "get_google_keys", return_value=[]):
                 res_strict = scene_auditor.audit_scene_visual_with_vision(
                     [dummy_jpg], {"scene_id": "sc_01", "text": "teste", "location": "park", "visual_action": "run"},
                     strict_vision=True,
@@ -668,7 +668,7 @@ class TestVideomakerV2Unified(unittest.TestCase):
                     "reason": "acao errada",
                 })}]}}]
             }).encode("utf-8")
-            with mock.patch.object(legacy_auditor, "_get_google_keys", return_value=["k1"]), \
+            with mock.patch.object(legacy_auditor, "get_google_keys", return_value=["k1"]), \
                  mock.patch("urllib.request.urlopen", return_value=fake_resp):
                 leg_res = legacy_auditor.audit_image_with_vision(
                     dummy_jpg, "park", "Luna jumps", expected_narration="Luna pula", fail_closed=True,
@@ -752,8 +752,8 @@ class TestVideomakerV2Unified(unittest.TestCase):
             with mock.patch.object(scene_auditor, "generate_single_image", side_effect=_fake_gen_img), \
                  mock.patch.object(scene_auditor, "generate_single_veo_video", side_effect=_fake_gen_veo), \
                  mock.patch.object(scene_auditor, "audit_scene_visual_with_vision", side_effect=_fake_audit_vis), \
-                 mock.patch.object(scene_auditor, "_extract_video_keyframes", side_effect=_fake_kf), \
-                 mock.patch.object(scene_auditor, "_extract_stills_for_veo_subclips", side_effect=_fake_stills):
+                 mock.patch.object(scene_auditor, "extract_video_keyframes", side_effect=_fake_kf), \
+                 mock.patch.object(scene_auditor, "extract_stills_for_veo_subclips", side_effect=_fake_stills):
                 rep = scene_auditor.generate_and_audit_scenes(
                     proj_dir=proj,
                     script_data=script,
@@ -823,9 +823,9 @@ class TestVideomakerV2Unified(unittest.TestCase):
             out_mp3 = td_p / "frida.mp3"
 
             with mock.patch.object(vs, "resolve_chirp3_credentials_path", return_value=fake_cred), \
-                 mock.patch.object(vs, "_get_chirp3_access_token", return_value="tok_oauth2_test"), \
+                 mock.patch.object(vs, "get_chirp3_access_token", return_value="tok_oauth2_test"), \
                  mock.patch("urllib.request.urlopen", side_effect=_fake_urlopen):
-                used_v, mode = vs._synthesize_chirp3_hd("Olá Frida!", "frida", out_mp3, state_file=usage_file)
+                used_v, mode = vs.synthesize_chirp3_hd("Olá Frida!", "frida", out_mp3, state_file=usage_file)
 
             self.assertEqual(used_v, "chirp3_hd:pt-BR-Chirp3-HD-Sulafat")
             self.assertEqual(mode, "chirp3_hd")
@@ -839,7 +839,7 @@ class TestVideomakerV2Unified(unittest.TestCase):
             st = json.loads(usage_file.read_text(encoding="utf-8"))
             self.assertEqual(st["chars_used"], len("Olá Frida!"))
             with self.assertRaises(RuntimeError) as ctx:
-                vs._consume_chirp3_chars(100, state_file=usage_file, limit=len("Olá Frida!") + 10)
+                vs.consume_chirp3_chars(100, state_file=usage_file, limit=len("Olá Frida!") + 10)
             self.assertIn("TRAVA DE CUSTO CHIRP 3 HD", str(ctx.exception))
 
             # Testa também autenticacao via OAuth 2.0 Desktop (token JSON + x-goog-user-project)
@@ -851,7 +851,7 @@ class TestVideomakerV2Unified(unittest.TestCase):
                  mock.patch("google.oauth2.credentials.Credentials.from_authorized_user_file", return_value=fake_creds_obj), \
                  mock.patch.object(vs, "resolve_chirp3_oauth_paths", return_value=(None, oauth_tok, "ingles-514519")), \
                  mock.patch("urllib.request.urlopen", side_effect=_fake_urlopen):
-                used_n, _ = vs._synthesize_chirp3_hd("Narracao teste", "narrador", out_nar, state_file=usage_file, token_path=oauth_tok)
+                used_n, _ = vs.synthesize_chirp3_hd("Narracao teste", "narrador", out_nar, state_file=usage_file, token_path=oauth_tok)
             self.assertEqual(used_n, "chirp3_hd:pt-BR-Chirp3-HD-Puck")
             self.assertEqual(captured["headers"]["authorization"], "Bearer tok_user_oauth")
             self.assertEqual(captured["headers"]["x-goog-user-project"], "ingles-514519")
@@ -885,7 +885,7 @@ class TestVideomakerV2Unified(unittest.TestCase):
             td_p = Path(td)
             img = td_p / "big.jpg"
             Image.new("RGB", (1920, 1080), (180, 40, 40)).save(img)
-            b64 = sa._encode_vision_jpeg_b64(img, max_w=960)
+            b64 = sa.encode_vision_jpeg_b64(img, max_w=960)
             self.assertTrue(len(b64) > 100)
 
             created_calls: list[str] = []
@@ -948,7 +948,7 @@ class TestVideomakerV2Unified(unittest.TestCase):
                 captured_prompts.append(body["contents"][0]["parts"][0]["text"])
                 return _Resp()
 
-            with mock.patch.object(sa, "_get_google_keys", return_value=["DUMMY_TEST_KEY_FOR_MOCK"]), \
+            with mock.patch.object(sa, "get_google_keys", return_value=["DUMMY_TEST_KEY_FOR_MOCK"]), \
                  mock.patch("urllib.request.urlopen", side_effect=_fake_urlopen):
                 vis = sa.audit_scene_visual_with_vision(
                     [img],
@@ -1043,7 +1043,7 @@ class TestVideomakerV2Unified(unittest.TestCase):
 
             with mock.patch.object(sa, "generate_single_image", side_effect=_fake_gen_img), \
                  mock.patch.object(sa, "audit_scene_visual_with_vision", side_effect=_fake_vis), \
-                 mock.patch.object(sa, "_extract_video_keyframes", side_effect=_fake_kf), \
+                 mock.patch.object(sa, "extract_video_keyframes", side_effect=_fake_kf), \
                  mock.patch.object(sa.time, "sleep"):
                 rep = sa.generate_and_audit_scenes(
                     proj_dir=proj,
@@ -1125,7 +1125,7 @@ class TestVideomakerV2Unified(unittest.TestCase):
                 "visual_action": "Bolinha verde na @Caminha_Real",
                 "characters": ["Frida"],
             }
-            with mock.patch.object(sa, "_get_google_keys", return_value=["DUMMY_TEST_KEY"]), \
+            with mock.patch.object(sa, "get_google_keys", return_value=["DUMMY_TEST_KEY"]), \
                  mock.patch("urllib.request.urlopen", side_effect=_fake_urlopen):
                 vid_res = sa.audit_scene_visual_with_vision([f1, f2], scene_sample, is_video_keyframes=True)
                 img_res = sa.audit_scene_visual_with_vision([f1], scene_sample, is_video_keyframes=False)
@@ -1153,7 +1153,7 @@ class TestVideomakerV2Unified(unittest.TestCase):
             prompts = {"sc_06_p1": {"positive": "test", "negative": "test"}}
 
             with mock.patch.object(sa, "audit_scene_visual_with_vision", side_effect=_fake_audit_ok), \
-                 mock.patch.object(sa, "_extract_video_keyframes", side_effect=_fake_kf):
+                 mock.patch.object(sa, "extract_video_keyframes", side_effect=_fake_kf):
                 rep1 = sa.generate_and_audit_scenes(
                     proj_dir=proj,
                     script_data=script,
@@ -1207,8 +1207,8 @@ class TestVideomakerV2Unified(unittest.TestCase):
         sec_all = [{"name": "Pipoca", "description": "Cute Chihuahua"}]
         sc_01 = {"scene_id": "sc_01", "text": "Frida e Luna correm.", "visual_action": "Corrida", "characters": ["Frida", "Luna"]}
         sc_04 = {"scene_id": "sc_04", "text": "Pipoca pula!", "visual_action": "Salto", "characters": ["Frida", "Luna", "Pipoca"]}
-        self.assertEqual(sa._scene_matching_secondary_chars(sc_01, sec_all), [])
-        self.assertEqual([c["name"] for c in sa._scene_matching_secondary_chars(sc_04, sec_all)], ["Pipoca"])
+        self.assertEqual(sa.scene_matching_secondary_chars(sc_01, sec_all), [])
+        self.assertEqual([c["name"] for c in sa.scene_matching_secondary_chars(sc_04, sec_all)], ["Pipoca"])
 
         # 2. Cap de 1 nova geracao Veo paga por cena + arquivamento (nao deleta MP4 reprovado)
         with tempfile.TemporaryDirectory() as td:
@@ -1257,7 +1257,7 @@ class TestVideomakerV2Unified(unittest.TestCase):
 
             with mock.patch.object(sa, "generate_single_veo_video", side_effect=_fake_veo), \
                  mock.patch.object(sa, "audit_scene_visual_with_vision", side_effect=_fake_vis), \
-                 mock.patch.object(sa, "_extract_video_keyframes", side_effect=_fake_kf):
+                 mock.patch.object(sa, "extract_video_keyframes", side_effect=_fake_kf):
                 rep = sa.generate_and_audit_scenes(
                     proj_dir=proj,
                     script_data=script,
@@ -1332,7 +1332,7 @@ class TestVideomakerV2Unified(unittest.TestCase):
                 ms.generate_single_veo_video(sc2, imgs_dir, vids_dir, script, proj_dir=proj, force=True)
                 ms.generate_single_veo_video(sc1, imgs_dir, vids_dir, script, proj_dir=proj, force=True, allow_extra_veo=True)
 
-            # 2. _resolve_scene_videos + render_multi_video_montage_subclip combinam multiplos videos da mesma cena
+            # 2. resolve_scene_videos + render_multi_video_montage_subclip combinam multiplos videos da mesma cena
             src_dummy.unlink(missing_ok=True)
             (vids_dir / "sc_02.mp4").unlink(missing_ok=True)
             colors = ("red", "green", "yellow")
@@ -1346,7 +1346,7 @@ class TestVideomakerV2Unified(unittest.TestCase):
                 if p.stat().st_size <= 50_000:
                     p.write_bytes(p.read_bytes() + b"\x00" * 52_000)
 
-            found_vids = va._resolve_scene_videos("sc_01", imgs_dir)
+            found_vids = va.resolve_scene_videos("sc_01", imgs_dir)
             self.assertEqual([p.name for p in found_vids], ["sc_01.mp4", "sc_01_v2.mp4", "sc_01_v3.mp4"])
 
             out_seg = proj / "work" / "sc_01_p1.mp4"
@@ -1361,9 +1361,9 @@ class TestVideomakerV2Unified(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             wfile = Path(td) / "flow_watchdog_queue.json"
             with mock.patch.object(fa, "FLOW_WATCHDOG_FILE", wfile), \
-                 mock.patch.object(fa, "_detect_untracked_pipeline_processes", return_value=[]):
+                 mock.patch.object(fa, "detect_untracked_pipeline_processes", return_value=[]):
                 # Simula lock antigo de PID morto -> deve ser limpo automaticamente
-                fa._write_watchdog_state({
+                fa.write_watchdog_state({
                     "active_owner": {
                         "pid": 99999999,
                         "slug": "processo-morto",
@@ -1376,11 +1376,11 @@ class TestVideomakerV2Unified(unittest.TestCase):
                     "last_finished": None,
                 })
                 with fa.FlowStageWatchdog(slug="episodio-atual", stage="flow_media", heartbeat_interval_s=0.2) as wd:
-                    st_live = fa._read_watchdog_state()
+                    st_live = fa.read_watchdog_state()
                     self.assertIsNotNone(st_live["active_owner"])
                     self.assertEqual(st_live["active_owner"]["slug"], "episodio-atual")
                     self.assertEqual(st_live["active_owner"]["pid"], wd.pid)
-                st_after = fa._read_watchdog_state()
+                st_after = fa.read_watchdog_state()
                 self.assertIsNone(st_after["active_owner"])
                 self.assertEqual(st_after["last_finished"]["slug"], "episodio-atual")
                 self.assertEqual(st_after["last_finished"]["status"], "finished_and_notified")
@@ -1410,7 +1410,7 @@ class TestVideomakerV2Unified(unittest.TestCase):
                 return _FakeLoc()
 
         with self.assertRaises(RuntimeError) as ctx:
-            _asyncio.run(fc._retry_failed_flow_tile(_FakePage(), retries_done=0, max_retries=3))
+            _asyncio.run(fc.retry_failed_flow_tile(_FakePage(), retries_done=0, max_retries=3))
         self.assertIn("atividade incomum", str(ctx.exception).lower())
 
         with tempfile.TemporaryDirectory() as td:
@@ -1440,7 +1440,7 @@ class TestVideomakerV2Unified(unittest.TestCase):
                     }).encode("utf-8")
 
             sc14 = {"scene_id": "sc_14", "act": 2, "speaker": "frida", "text": "Suba na ponte!", "location": "Ponte de Biscoito", "visual_action": "Frida e Luna na ponte", "characters": ["Frida", "Luna"]}
-            with mock.patch.object(sa, "_get_google_keys", return_value=["DUMMY_TEST_KEY"]), \
+            with mock.patch.object(sa, "get_google_keys", return_value=["DUMMY_TEST_KEY"]), \
                  mock.patch("urllib.request.urlopen", return_value=_RespDog()):
                 res = sa.audit_scene_visual_with_vision([img], sc14, is_video_keyframes=False)
             self.assertTrue(res["ok"], res)
@@ -1484,7 +1484,7 @@ class TestVideomakerV2Unified(unittest.TestCase):
                 "matches_story_props": True, "has_collage_or_split": False, "has_visible_text": False,
                 "reason": "Luna esta parada, sem o sacodir descrito",
             }
-            with mock.patch.object(sa, "_get_google_keys", return_value=["k1"]), \
+            with mock.patch.object(sa, "get_google_keys", return_value=["k1"]), \
                  mock.patch("urllib.request.urlopen", return_value=_vision(action_mismatch)):
                 strict = sa.audit_scene_visual_with_vision([img], scene, audit_profile="strict")
                 light = sa.audit_scene_visual_with_vision([img], scene, audit_profile="light")
@@ -1498,7 +1498,7 @@ class TestVideomakerV2Unified(unittest.TestCase):
                 "matches_story_props": True, "has_collage_or_split": False, "has_visible_text": True,
                 "reason": "marca d'agua gigante no centro",
             }
-            with mock.patch.object(sa, "_get_google_keys", return_value=["k1"]), \
+            with mock.patch.object(sa, "get_google_keys", return_value=["k1"]), \
                  mock.patch("urllib.request.urlopen", return_value=_vision(crude)):
                 blocked = sa.audit_scene_visual_with_vision([img], scene, audit_profile="light")
             self.assertFalse(blocked["ok"])
@@ -1547,7 +1547,7 @@ class TestVideomakerV2Unified(unittest.TestCase):
 
     def test_comedy_timing_fields_and_multi_foley(self):
         """Regra 16: catchphrase e comedy_beat sobrevivem a normalizacao e geram ate 3 foleys."""
-        from core.audio_fx import MAX_COMEDY_FOLEYS, _infer_semantic_foleys
+        from core.audio_fx import MAX_COMEDY_FOLEYS, infer_semantic_foleys
         from core.script_engine import normalize_script_records
 
         raw = {
@@ -1569,7 +1569,7 @@ class TestVideomakerV2Unified(unittest.TestCase):
         self.assertEqual(norm["catchphrase"], "Eu não comi, só provei... de novo!")
         self.assertIn("cartoon boing", norm["scenes"][0]["comedy_beat"])
 
-        hits = _infer_semantic_foleys(norm["scenes"][0])
+        hits = infer_semantic_foleys(norm["scenes"][0])
         self.assertLessEqual(len(hits), MAX_COMEDY_FOLEYS)
         self.assertGreaterEqual(len(hits), 2)
         self.assertTrue(any("boing" in h.lower() for h, _v in hits))

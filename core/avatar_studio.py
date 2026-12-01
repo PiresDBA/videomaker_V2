@@ -268,14 +268,14 @@ def render_avatar_pip_clip(
 ) -> Path | None:
     """Renderiza card RGBA (.mov qtrle) continuo com alinhamento e crossfade suave por transparencia."""
     char = character.lower()
-    bank = _index_character_bank(char)
+    bank = index_character_bank(char)
     if not bank:
         return None
 
     prof = AVATAR_PROFILES[char]
     n_frames = max(1, int(round(dur * VIDEO_FPS)))
-    levels = _compute_speech_levels(wav_path, VIDEO_FPS, n_frames) if is_active_speaker else [0] * n_frames
-    assets = _make_card_mask(card_size)
+    levels = compute_speech_levels(wav_path, VIDEO_FPS, n_frames) if is_active_speaker else [0] * n_frames
+    assets = make_card_mask(card_size)
 
     tmp_rgb = out_mov.with_suffix(".rgb.mp4")
     tmp_msk = out_mov.with_suffix(".msk.mp4")
@@ -506,3 +506,8 @@ def build_luna_avatar_pack(out_dir: Path | None = None, base_image: Path | None 
             generate_flow_video_clip(pr, base_image, dst)
         created[fname] = dst
     return created
+
+# Public aliases (prefer these over underscored names)
+compute_speech_levels = _compute_speech_levels
+index_character_bank = _index_character_bank
+make_card_mask = _make_card_mask

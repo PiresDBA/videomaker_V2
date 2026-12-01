@@ -60,7 +60,7 @@ def _norm(s: str) -> str:
 
 
 def _synsets(text: str) -> set[str]:
-    hay = _norm(text)
+    hay = norm(text)
     found: set[str] = set()
     for name, words in ANCHOR_SYNSETS:
         for w in words:
@@ -101,7 +101,7 @@ def audit_narration_sync(proj_dir: Path, script_data: dict[str, Any]) -> list[st
         cdesc = str(sec.get("description") or "").strip()
         c_syn = _synsets(f"{cname} {cdesc}")
         # cenas em que o personagem e citado
-        cited = [s for s in scenes if cname.lower() in _norm(s.get("text", ""))
+        cited = [s for s in scenes if cname.lower() in norm(s.get("text", ""))
                  or (c_syn and (c_syn & _synsets(s.get("text", ""))))]
         if not cited:
             continue
@@ -109,7 +109,7 @@ def audit_narration_sync(proj_dir: Path, script_data: dict[str, Any]) -> list[st
         for s in cited:
             m = assignment.get(s["scene_id"]) or {}
             m_syn = _synsets(_media_desc_for(m))
-            if (cname.lower() in _norm(_media_desc_for(m))) or (c_syn and (c_syn & m_syn)):
+            if (cname.lower() in norm(_media_desc_for(m))) or (c_syn and (c_syn & m_syn)):
                 shown += 1
         if shown == 0:
             issues.append(
@@ -138,3 +138,6 @@ def audit_narration_sync(proj_dir: Path, script_data: dict[str, Any]) -> list[st
                 break  # uma por cena basta
 
     return issues
+
+# Public aliases (prefer these over underscored names)
+norm = _norm

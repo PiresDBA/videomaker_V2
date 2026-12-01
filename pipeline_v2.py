@@ -39,8 +39,8 @@ from core.script_engine import generate_script, normalize_script_records, valida
 from core.self_audit import run_final_audit
 from core.video_assembler import assemble_video, export_short_9_16
 from core.voice_studio import (
-    _load_chirp3_usage,
-    _synthesize_chirp3_hd,
+    load_chirp3_usage,
+    synthesize_chirp3_hd,
     authenticate_chirp3_oauth,
     synthesize_all_scenes,
 )
@@ -110,9 +110,9 @@ def run_pipeline(args: argparse.Namespace) -> int:
         with tempfile.TemporaryDirectory() as td:
             for spk in ("narrador", "frida", "luna"):
                 out_mp3 = Path(td) / f"smoke_{spk}.mp3"
-                used_v, _ = _synthesize_chirp3_hd("Oi! Tudo pronto!", spk, out_mp3)
+                used_v, _ = synthesize_chirp3_hd("Oi! Tudo pronto!", spk, out_mp3)
                 print(f"  [Chirp3-Smoke] {spk:8s} -> {used_v} ({out_mp3.stat().st_size} bytes)", flush=True)
-        usage = _load_chirp3_usage()
+        usage = load_chirp3_usage()
         print(f"Uso mensal Chirp 3 HD: {usage.get('chars_used', 0)}/{CHIRP3_MONTHLY_CHAR_LIMIT} caracteres", flush=True)
         return 0
 
@@ -164,7 +164,7 @@ def run_pipeline(args: argparse.Namespace) -> int:
                 await b.close()
                 return need, em, target.get("project_url", "")
 
-        need, em, purl = asyncio.run(_probe())
+        need, em, purl = asyncio.run(probe())
         print(f"Conta {target['id']}: login={'PENDENTE (faça login na janela aberta)' if need else 'OK'} | email={em} | projeto={purl}")
         return 0
 

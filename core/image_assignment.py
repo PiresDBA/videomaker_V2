@@ -139,7 +139,7 @@ def assign_images(
         ranked = sorted(
             catalog,
             key=lambda e: (
-                -_score(e, theme, words, len(used_scenes.get(e["sha"], [])), prev_sha, max_reuse),
+                -score(e, theme, words, len(used_scenes.get(e["sha"], [])), prev_sha, max_reuse),
                 e["sha"],
             ),
         )
@@ -174,3 +174,6 @@ def assign_images(
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     return payload
+
+# Public aliases (prefer these over underscored names)
+score = _score

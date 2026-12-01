@@ -154,7 +154,7 @@ def analyze_prosody(audio_path: Path, text: str | None = None) -> dict[str, Any]
     sr = 16000
     frame = int(0.040 * sr)
     hop = int(0.010 * sr)
-    x = _load_mono_16k(audio_path)
+    x = load_mono_16k(audio_path)
     dur = len(x) / sr
     if len(x) < frame * 2:
         return {"ok": False, "motivos": ["audio curto demais"], "amplitude_st": 0.0, "dinamica": 0.0, "taxa_car_s": 0.0}
@@ -229,11 +229,11 @@ def validate_audio_with_whisper(
     model_name: str = "small",
 ) -> dict[str, Any]:
     """Transcreve o audio gerado e detecta distorcoes foneticas ou instrucao vazada."""
-    audio_np = _load_mono_16k(audio_path)
+    audio_np = load_mono_16k(audio_path)
     if len(audio_np) < 1600:
         return {"ok": False, "similarity": 0.0, "heard_text": "", "reason": "audio vazio ou truncado"}
 
-    model = _get_whisper(model_name)
+    model = get_whisper(model_name)
     segs, _ = model.transcribe(audio_np, language="pt", vad_filter=True, word_timestamps=False)
     heard_text = " ".join(s.text.strip() for s in segs).strip()
     if not heard_text:
@@ -288,7 +288,7 @@ def _synthesize_gemini_direct(
     energy_boost: bool = False,
 ) -> tuple[str, str]:
     """Sintetiza via Gemini 3.8 / 2.5 Flash TTS com rotacao de chaves e emocao."""
-    keys = _load_google_tts_keys()
+    keys = load_google_tts_keys()
     if not keys:
         raise RuntimeError("Nenhuma chave Google TTS configurada em .env")
 
@@ -349,7 +349,7 @@ def synthesize_dialogue_multispeaker(
     emotion_direction: str = "Diálogo animado e expressivo em português do Brasil",
 ) -> tuple[str, str]:
     """Sintetiza dialogo Frida x Luna na mesma chamada (MultiSpeakerVoiceConfig)."""
-    keys = _load_google_tts_keys()
+    keys = load_google_tts_keys()
     if not keys:
         raise RuntimeError("Nenhuma chave Google TTS configurada em .env")
 
@@ -452,7 +452,7 @@ def _consume_chirp3_chars(
     state_file: Path = CHIRP3_USAGE_STATE_FILE,
     limit: int = CHIRP3_MONTHLY_CHAR_LIMIT,
 ) -> int:
-    st = _load_chirp3_usage(state_file)
+    st = load_chirp3_usage(state_file)
     used = int(st.get("chars_used", 0))
     projected = used + max(0, int(n_chars))
     if projected > int(limit):
@@ -571,7 +571,7 @@ def _get_chirp3_auth_headers(token_path: Path = CHIRP3_OAUTH_TOKEN_DEFAULT) -> d
     """Retorna cabecalhos Authorization (+ x-goog-user-project no OAuth2 usuario) para Cloud TTS."""
     cred_path = resolve_chirp3_credentials_path()
     if cred_path is not None:
-        token = _get_chirp3_access_token(cred_path)
+        token = get_chirp3_access_token(cred_path)
         return {"Authorization": f"Bearer {token}"}
 
     if token_path.is_file():
@@ -611,9 +611,9 @@ def _synthesize_chirp3_hd(
     if not chirp_voice.startswith("pt-BR-Chirp3-HD-"):
         raise RuntimeError(f"Voz Chirp 3 HD invalida para '{speaker}': {chirp_voice}")
 
-    headers = _get_chirp3_auth_headers(token_path=token_path)
+    headers = get_chirp3_auth_headers(token_path=token_path)
     headers["Content-Type"] = "application/json; charset=utf-8"
-    _consume_chirp3_chars(len(text), state_file=state_file, limit=CHIRP3_MONTHLY_CHAR_LIMIT)
+    consume_chirp3_chars(len(text), state_file=state_file, limit=CHIRP3_MONTHLY_CHAR_LIMIT)
 
     payload = json.dumps({
         "input": {"text": text},
@@ -684,7 +684,7 @@ def _synthesize_voice_studio(
     """Sintetiza com uma voz salva no Voice Studio (luninha/frida/simone-feliz)."""
     voice = VOICE_STUDIO_VOICES.get(speaker, VOICE_STUDIO_VOICES["narrador"])
     cmd = [
-        _voice_studio_cli(), "speak",
+        voice_studio_cli(), "speak",
         "--voice", voice,
         "--language", "Portuguese (Brazil)",
         "-o", str(out_raw),
@@ -808,7 +808,7 @@ def synthesize_all_scenes(
                     last_vs_exc: Exception | None = None
                     for vs_try in range(3):
                         try:
-                            used_voice, emo_mode = _synthesize_voice_studio(
+                            used_voice, emo_mode = synthesize_voice_studio(
                                 tts_text, speaker, vs_raw, emo_dir, attempt
                             )
                             dur = _to_wav_norm(vs_raw, wav_path, tail_s=0.45)
@@ -827,7 +827,7 @@ def synthesize_all_scenes(
                 elif prov == "chirp3_hd":
                     base_rate = float(CHIRP3_SPEAKING_RATE.get(speaker, 1.10))
                     rate = min(1.12, base_rate + (0.02 if attempt >= 2 else 0.0))
-                    used_voice, emo_mode = _synthesize_chirp3_hd(
+                    used_voice, emo_mode = synthesize_chirp3_hd(
                         tts_text, speaker, mp3_path, speaking_rate=rate
                     )
                 else:
@@ -840,7 +840,7 @@ def synthesize_all_scenes(
                         if prov == "auto" and has_chirp3_auth_configured():
                             base_rate = float(CHIRP3_SPEAKING_RATE.get(speaker, 1.10))
                             rate = min(1.12, base_rate + (0.02 if attempt >= 2 else 0.0))
-                            used_voice, emo_mode = _synthesize_chirp3_hd(
+                            used_voice, emo_mode = synthesize_chirp3_hd(
                                 tts_text, speaker, mp3_path, speaking_rate=rate
                             )
                         else:
@@ -919,3 +919,15 @@ def synthesize_all_scenes(
         print(f"  [TTS] {sid:6s} | {speaker:10s} | {dur:5.2f}s | {used_voice} ({emo_mode}, F0={st_amp}st) | QA={qa_report.get('similarity', '-')}", flush=True)
 
     return timings
+
+# Public aliases (prefer these over underscored names)
+consume_chirp3_chars = _consume_chirp3_chars
+get_chirp3_access_token = _get_chirp3_access_token
+get_chirp3_auth_headers = _get_chirp3_auth_headers
+get_whisper = _get_whisper
+load_chirp3_usage = _load_chirp3_usage
+load_google_tts_keys = _load_google_tts_keys
+load_mono_16k = _load_mono_16k
+synthesize_chirp3_hd = _synthesize_chirp3_hd
+synthesize_voice_studio = _synthesize_voice_studio
+voice_studio_cli = _voice_studio_cli

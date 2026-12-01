@@ -326,7 +326,7 @@ def _get_google_keys() -> list[str]:
 
 
 def _call_gemini_text_api(prompt: str, model: str = "gemini-3-flash-preview") -> str:
-    keys = _get_google_keys()
+    keys = get_google_keys()
     if not keys:
         raise RuntimeError("Nenhuma chave Google/Gemini encontrada no .env interno.")
     payload = json.dumps({
@@ -373,7 +373,7 @@ def generate_script(
 
         raw = ""
         try:
-            raw = _call_gemini_text_api(prompt)
+            raw = call_gemini_text_api(prompt)
         except Exception as api_exc:
             if fetch.exists():
                 cmd = [

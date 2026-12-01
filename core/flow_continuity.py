@@ -118,14 +118,14 @@ async def configure_flow_mode(
     video_submode: str = "Elementos",
 ) -> str:
     """Configura Imagem (Nano Banana 2.1, x1, 0 creditos) ou Video (Veo 3.1 Lite, x1, 10 creditos)."""
-    await _dismiss_open_overlays(page)
+    await dismiss_open_overlays(page)
     pill = await ensure_direct_mode(page)
     await pill.click()
     await page.wait_for_timeout(700)
 
     settings_pane = page.locator('.cdk-overlay-pane:has-text("x1"), .cdk-overlay-pane:has-text("créditos")')
     if not await settings_pane.count():
-        await _dismiss_open_overlays(page)
+        await dismiss_open_overlays(page)
         pill = await ensure_direct_mode(page)
         await pill.click()
         await page.wait_for_timeout(750)
@@ -234,7 +234,7 @@ async def attach_reference_from_plus(
     on_missing_character: Any = None,
 ) -> bool:
     """Anexa Personagem, Imagem ou Video no prompt via '+' -> Incluir no comando."""
-    await _dismiss_open_overlays(page)
+    await dismiss_open_overlays(page)
     add_btn = page.locator('button[aria-label="Adicionar elementos à caixa de comando"]').first
     await add_btn.click()
     await page.wait_for_timeout(850)
@@ -334,10 +334,10 @@ async def attach_reference_from_plus(
     if await inc.count() and await inc.is_visible():
         await inc.click()
         await page.wait_for_timeout(650)
-        await _dismiss_open_overlays(page)
+        await dismiss_open_overlays(page)
         return True
 
-    await _dismiss_open_overlays(page)
+    await dismiss_open_overlays(page)
     return False
 
 
@@ -459,7 +459,7 @@ async def generate_flow_image(
 ) -> dict[str, Any]:
     """Gera 1 imagem 16:9 via Nano Banana 2.1 (0 creditos) e salva RGB JPEG 1920x1080."""
     if skip_if_busy:
-        cur_init = await _snapshot_top_tiles(page, limit=3)
+        cur_init = await snapshot_top_tiles(page, limit=3)
         if any(re.search(r"\b\d+%", t.get("txt") or "") for t in cur_init):
             raise RuntimeError("Conta Flow ocupada com outra geracao em andamento; alternando para outra conta.")
 
@@ -480,20 +480,20 @@ async def generate_flow_image(
             attached.append(f"vid:{vid_ref[:30]}")
 
     if not skip_if_busy:
-        await _wait_for_inflight_flow_generation(page, max_wait_s=min(wait_s, 180))
-    before = await _snapshot_top_tiles(page)
+        await wait_for_inflight_flow_generation(page, max_wait_s=min(wait_s, 180))
+    before = await snapshot_top_tiles(page)
     before_srcs = {im["src"] for t in before for im in t["imgs"] if im["src"]}
     before_arias = {t["aria"] for t in before if t.get("aria")}
 
     prompt = enforce_baby_puppy_prompt(prompt)
-    prompt = _inject_at_character_mentions(prompt, [a for a in attached if a.startswith("char:")])
-    await _dismiss_open_overlays(page)
+    prompt = inject_at_character_mentions(prompt, [a for a in attached if a.startswith("char:")])
+    await dismiss_open_overlays(page)
     ed = page.locator('[contenteditable="true"]').last
     await ed.click()
     await ed.fill(prompt)
     await page.wait_for_timeout(450)
 
-    await _dismiss_open_overlays(page)
+    await dismiss_open_overlays(page)
     await page.locator('button[aria-label="Iniciar geração"]').first.click()
     t0 = time.time()
     winner = None
@@ -501,7 +501,7 @@ async def generate_flow_image(
     tile_retries = 0
     while time.time() - t0 < wait_s:
         await page.wait_for_timeout(3000)
-        cur = await _snapshot_top_tiles(page, limit=4)
+        cur = await snapshot_top_tiles(page, limit=4)
         if not cur:
             continue
         top = cur[0]
@@ -517,7 +517,7 @@ async def generate_flow_image(
                 break
         if winner:
             break
-        if (time.time() - t0) >= 9.0 and await _retry_failed_flow_tile(page, tile_retries, max_retries=3):
+        if (time.time() - t0) >= 9.0 and await retry_failed_flow_tile(page, tile_retries, max_retries=3):
             tile_retries += 1
             saw_progress = False
             t0 = time.time()
@@ -580,23 +580,23 @@ async def generate_flow_image_batch(
         if im_ref and await attach_reference_from_plus(page, "Imagens", im_ref, exact=False):
             attached.append(f"img:{im_ref[:30]}")
 
-    before = await _snapshot_top_tiles(page, limit=30)
+    before = await snapshot_top_tiles(page, limit=30)
     before_srcs = {im["src"] for t in before for im in t.get("imgs", []) if im.get("src")}
     before_arias = {t.get("aria") for t in before if t.get("aria")}
 
-    await _dismiss_open_overlays(page)
+    await dismiss_open_overlays(page)
     ed = page.locator('[contenteditable="true"]').last
     await ed.click()
     await ed.fill(prompt)
     await page.wait_for_timeout(500)
-    await _dismiss_open_overlays(page)
+    await dismiss_open_overlays(page)
     await page.locator('button[aria-label="Iniciar geração"]').first.click()
 
     t0 = time.time()
     found: list[dict[str, Any]] = []
     while time.time() - t0 < wait_s:
         await page.wait_for_timeout(4000)
-        cur = await _snapshot_top_tiles(page, limit=30)
+        cur = await snapshot_top_tiles(page, limit=30)
         for t in cur:
             if "play_circle" in (t.get("txt") or ""):
                 continue
@@ -638,7 +638,7 @@ async def _wait_for_inflight_flow_generation(page, max_wait_s: int = 180) -> boo
     last_change = t0
     reloaded = False
     while time.time() - t0 < max_wait_s:
-        cur = await _snapshot_top_tiles(page, limit=3)
+        cur = await snapshot_top_tiles(page, limit=3)
         busy_sigs = tuple(
             f"{m.group(0)}:{t.get('aria', '')[:30]}"
             for t in cur
@@ -725,14 +725,14 @@ async def generate_flow_video(
             "abortando antes de submeter para evitar video inconsistente."
         )
 
-    await _wait_for_inflight_flow_generation(page, max_wait_s=min(wait_s, 180))
-    before = await _snapshot_top_tiles(page, limit=4)
+    await wait_for_inflight_flow_generation(page, max_wait_s=min(wait_s, 180))
+    before = await snapshot_top_tiles(page, limit=4)
     before_srcs = {im["src"] for t in before for im in t["imgs"] if im["src"]}
     before_arias = [t["aria"] for t in before]
 
     prompt = enforce_baby_puppy_prompt(prompt)
-    prompt = _inject_at_character_mentions(prompt, [a for a in attached if a.startswith("char:")])
-    await _dismiss_open_overlays(page)
+    prompt = inject_at_character_mentions(prompt, [a for a in attached if a.startswith("char:")])
+    await dismiss_open_overlays(page)
     ed = page.locator('[contenteditable="true"]').last
     await ed.click()
     await ed.fill(prompt)
@@ -750,7 +750,7 @@ async def generate_flow_video(
 
     page.on("response", on_resp)
     try:
-        await _dismiss_open_overlays(page)
+        await dismiss_open_overlays(page)
         await page.locator('button[aria-label="Iniciar geração"]').first.click()
         t0 = time.time()
         ready_tile = None
@@ -761,7 +761,7 @@ async def generate_flow_video(
             body_low = (await page.evaluate("() => (document.body && document.body.innerText || '').slice(0, 2200)")).lower()
             if any(m in body_low for m in ("créditos insuficientes", "creditos insuficientes", "sem créditos", "out of credits", "limite diário", "insufficient credits")):
                 raise RuntimeError("Creditos insuficientes no Google Flow")
-            cur = await _snapshot_top_tiles(page, limit=3)
+            cur = await snapshot_top_tiles(page, limit=3)
             if not cur:
                 continue
             top = cur[0]
@@ -774,7 +774,7 @@ async def generate_flow_video(
             if "play_circle" in top["txt"] and tile_ready and (aria_changed or (saw_progress and (new_img or top["vids"]))):
                 ready_tile = top
                 break
-            if (time.time() - t0) >= 12.0 and await _retry_failed_flow_tile(page, tile_retries, max_retries=3):
+            if (time.time() - t0) >= 12.0 and await retry_failed_flow_tile(page, tile_retries, max_retries=3):
                 tile_retries += 1
                 saw_progress = False
                 t0 = time.time()
@@ -821,7 +821,7 @@ async def generate_flow_video(
             # Fallback robusto: abre o tile se hover nao hidratar <video src>, tenta botao de download do player ou URLs reais >= 50KB
             await tile0.hover()
             await page.wait_for_timeout(900)
-            cur = await _snapshot_top_tiles(page, limit=1)
+            cur = await snapshot_top_tiles(page, limit=1)
             modal_urls: list[str] = []
             if not (cur and cur[0].get("vids")):
                 proj_page_url = page.url or ""
@@ -905,3 +905,10 @@ async def generate_flow_video(
         }
     finally:
         page.remove_listener("response", on_resp)
+
+# Public aliases (prefer these over underscored names)
+dismiss_open_overlays = _dismiss_open_overlays
+inject_at_character_mentions = _inject_at_character_mentions
+retry_failed_flow_tile = _retry_failed_flow_tile
+snapshot_top_tiles = _snapshot_top_tiles
+wait_for_inflight_flow_generation = _wait_for_inflight_flow_generation

@@ -24,8 +24,8 @@ from core.script_engine import (
     validate_script_schema,
 )
 # Backwards-compatible aliases
-_call_gemini_text_api = call_gemini_text_api
-_get_google_keys = get_google_keys
+call_gemini_text_api = call_gemini_text_api
+get_google_keys = get_google_keys
 from vendor.env_keys import load_env_key  # noqa: E402
 
 

@@ -274,7 +274,7 @@ def _runtime_matches_account(record: dict[str, Any], account: dict[str, Any]) ->
         recorded_profile = str(Path(str(record.get("profile_dir") or "")).resolve()).lower()
         if expected_profile != recorded_profile:
             return False
-        cmdline = _process_command_line(int(record["browser_pid"])).replace('"', "").lower()
+        cmdline = process_command_line(int(record["browser_pid"])).replace('"', "").lower()
         port_token = f"--remote-debugging-port={int(account['cdp_port'])}"
         profile_token = f"--user-data-dir={expected_profile}"
         return port_token in cmdline and profile_token in cmdline
@@ -302,11 +302,11 @@ def release_account_chrome(account: dict[str, Any], *, reason: str = "") -> bool
         log_flow_event("release_skipped", account_id, port=port, reason=reason, detail="foreign_owner")
         return False
     browser_pid = int(record.get("browser_pid") or 0)
-    if browser_pid <= 0 or not _is_pid_alive(browser_pid):
+    if browser_pid <= 0 or not is_pid_alive(browser_pid):
         _runtime_record_path(port).unlink(missing_ok=True)
         log_flow_event("release_skipped", account_id, port=port, reason=reason, detail="browser_already_exited")
         return False
-    if not _runtime_matches_account(record, account):
+    if not runtime_matches_account(record, account):
         log_flow_event("release_skipped", account_id, port=port, reason=reason, detail="profile_or_command_mismatch")
         return False
 
@@ -317,7 +317,7 @@ def release_account_chrome(account: dict[str, Any], *, reason: str = "") -> bool
         else:
             os.kill(browser_pid, 15)
         for _ in range(20):
-            if not _is_pid_alive(browser_pid):
+            if not is_pid_alive(browser_pid):
                 _runtime_record_path(port).unlink(missing_ok=True)
                 log_flow_event("released", account_id, port=port, reason=reason, browser_pid=browser_pid)
                 return True
@@ -1334,7 +1334,7 @@ async def capture_learned_session(account_id: str, auto_seed_refs: bool = True) 
                 break
         mark_account_usage(account_id, credits_delta=0, exhausted=False, email=email)
 
-    learned = _load_learned_sessions()
+    learned = load_learned_sessions()
     entry = {
         "account_id": account_id,
         "email": email,
@@ -1346,7 +1346,7 @@ async def capture_learned_session(account_id: str, auto_seed_refs: bool = True) 
         "saved_at": dt.datetime.now().isoformat(timespec="seconds"),
     }
     learned.setdefault("sessions", {})[account_id] = entry
-    _save_learned_sessions(learned)
+    save_learned_sessions(learned)
     return entry
 
 
@@ -1430,7 +1430,7 @@ def is_flow_account_locked(port_or_url: int | str) -> dict[str, Any] | None:
         opid = int(data.get("pid") or 0)
         if opid <= 0 or opid == os.getpid():
             return None
-        if not _is_pid_alive(opid):
+        if not is_pid_alive(opid):
             lfile.unlink(missing_ok=True)
             return None
         return data
@@ -1654,23 +1654,23 @@ class FlowStageWatchdog:
     @classmethod
     def is_active_for_current_process(cls) -> bool:
         """Indica se esta execucao ja detem o Watchdog e pode manter contas abertas."""
-        owner = _read_watchdog_state().get("active_owner")
+        owner = read_watchdog_state().get("active_owner")
         return isinstance(owner, dict) and int(owner.get("pid") or 0) == os.getpid()
 
     @classmethod
     def is_busy_by_other(cls) -> bool:
         """Retorna True se outro processo pipeline_v2 vivo estiver atualmente detendo ou na frente da fila do Watchdog."""
         my_pid = os.getpid()
-        st = _read_watchdog_state()
+        st = read_watchdog_state()
         owner = st.get("active_owner")
         if isinstance(owner, dict):
             opid = int(owner.get("pid") or 0)
-            if opid > 0 and opid != my_pid and _is_pid_alive(opid):
+            if opid > 0 and opid != my_pid and is_pid_alive(opid):
                 return True
         for q in st.get("queue") or []:
             if isinstance(q, dict):
                 qpid = int(q.get("pid") or 0)
-                if qpid > 0 and qpid != my_pid and _is_pid_alive(qpid):
+                if qpid > 0 and qpid != my_pid and is_pid_alive(qpid):
                     return True
         return False
 
@@ -1680,27 +1680,27 @@ class FlowStageWatchdog:
         opid = int(owner.get("pid") or 0)
         if opid == self.pid:
             return False
-        if not _is_pid_alive(opid):
+        if not is_pid_alive(opid):
             return True
         hb = float(owner.get("heartbeat_ts") or owner.get("started_at") or 0.0)
-        if hb > 0 and (time.time() - hb) > self.stale_timeout_s and not _is_pid_alive(opid):
+        if hb > 0 and (time.time() - hb) > self.stale_timeout_s and not is_pid_alive(opid):
             return True
         return False
 
     def _heartbeat_worker(self) -> None:
         while not self._stop_evt.wait(self.heartbeat_interval_s):
-            st = _read_watchdog_state()
+            st = read_watchdog_state()
             owner = st.get("active_owner")
             if isinstance(owner, dict) and int(owner.get("pid") or 0) == self.pid:
                 owner["heartbeat_ts"] = round(time.time(), 2)
-                _write_watchdog_state(st)
+                write_watchdog_state(st)
 
     def acquire(self) -> "FlowStageWatchdog":
         # 1. Registra imediatamente nossa entrada na fila FIFO antes de inspecionar processos externos
-        st = _read_watchdog_state()
+        st = read_watchdog_state()
         queue = [
             q for q in (st.get("queue") or [])
-            if isinstance(q, dict) and _is_pid_alive(int(q.get("pid") or 0))
+            if isinstance(q, dict) and is_pid_alive(int(q.get("pid") or 0))
         ]
         if not any(int(q.get("pid") or 0) == self.pid for q in queue):
             queue.append({
@@ -1711,7 +1711,7 @@ class FlowStageWatchdog:
                 "enqueued_at": round(time.time(), 2),
             })
         st["queue"] = queue
-        _write_watchdog_state(st)
+        write_watchdog_state(st)
 
         tracked_pids = {self.pid, self.ppid}
         for q in queue:
@@ -1728,13 +1728,13 @@ class FlowStageWatchdog:
                 tracked_pids.add(int(owner["ppid"]))
 
         # Snapshot apenas processos pipeline_v2 legados pre-existentes (fora da fila Watchdog)
-        preexisting = _detect_untracked_pipeline_processes(exclude_pids=tracked_pids)
+        preexisting = detect_untracked_pipeline_processes(exclude_pids=tracked_pids)
         preexisting_pids = {p: cmd for p, cmd in preexisting}
 
         atexit.register(self.release)
         wait_logged = False
         while True:
-            st = _read_watchdog_state()
+            st = read_watchdog_state()
             state_dirty = False
 
             # Qualquer PID/PPID que entrou na fila Watchdog nao e processo legado nao-rastreado
@@ -1750,7 +1750,7 @@ class FlowStageWatchdog:
             alive_pre = {
                 p: cmd
                 for p, cmd in preexisting_pids.items()
-                if _is_pid_alive(p) and not _is_legacy_process_done_with_flow(cmd)
+                if is_pid_alive(p) and not _is_legacy_process_done_with_flow(cmd)
             }
             preexisting_pids = alive_pre
 
@@ -1768,7 +1768,7 @@ class FlowStageWatchdog:
             raw_queue = st.get("queue") or []
             queue = [
                 q for q in raw_queue
-                if isinstance(q, dict) and _is_pid_alive(int(q.get("pid") or 0))
+                if isinstance(q, dict) and is_pid_alive(int(q.get("pid") or 0))
             ]
             if len(queue) != len(raw_queue):
                 state_dirty = True
@@ -1803,7 +1803,7 @@ class FlowStageWatchdog:
                     "status": "running",
                 }
                 st["queue"] = [q for q in queue if int(q.get("pid") or 0) != self.pid]
-                _write_watchdog_state(st)
+                write_watchdog_state(st)
                 self._acquired = True
                 self._stop_evt.clear()
                 self._hb_thread = threading.Thread(target=self._heartbeat_worker, name=f"FlowWatchdog-{self.pid}", daemon=True)
@@ -1827,7 +1827,7 @@ class FlowStageWatchdog:
                     )
                 wait_logged = True
             if state_dirty:
-                _write_watchdog_state(st)
+                write_watchdog_state(st)
             time.sleep(4.0)
 
     def release(self) -> None:
@@ -1841,7 +1841,7 @@ class FlowStageWatchdog:
             pass
         self._stop_evt.set()
         try:
-            st = _read_watchdog_state()
+            st = read_watchdog_state()
             changed = False
             owner = st.get("active_owner")
             if isinstance(owner, dict) and int(owner.get("pid") or 0) == self.pid:
@@ -1860,7 +1860,7 @@ class FlowStageWatchdog:
                 st["queue"] = new_q
                 changed = True
             if changed:
-                _write_watchdog_state(st)
+                write_watchdog_state(st)
                 if self._acquired:
                     print(
                         f"[FlowWatchdog] Sinalizado TERMINO de '{self.slug}' (PID {self.pid}) no Google Flow; "
@@ -1877,3 +1877,12 @@ class FlowStageWatchdog:
     def __exit__(self, exc_type, exc_val, exc_tb) -> None:
         self.release()
 
+# Public aliases (prefer these over underscored names)
+detect_untracked_pipeline_processes = _detect_untracked_pipeline_processes
+is_pid_alive = _is_pid_alive
+load_learned_sessions = _load_learned_sessions
+process_command_line = _process_command_line
+read_watchdog_state = _read_watchdog_state
+runtime_matches_account = _runtime_matches_account
+save_learned_sessions = _save_learned_sessions
+write_watchdog_state = _write_watchdog_state

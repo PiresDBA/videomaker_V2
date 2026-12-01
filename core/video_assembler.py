@@ -30,7 +30,7 @@ from config import (
 )
 from core.audio_fx import build_sfx_stem, master_with_soundcraft, resolve_act_bgm
 from core.avatar_studio import (
-    _index_character_bank,
+    index_character_bank,
     detect_emptiest_corners,
     render_avatar_pip_clip,
     render_magic_sparkles_overlay,
@@ -659,7 +659,7 @@ def _plan_avatar_overlays(
             continue
 
         used_corners: list[str] = []
-        is_video_scene = bool(_resolve_scene_videos(sid, images_dir))
+        is_video_scene = bool(resolve_scene_videos(sid, images_dir))
         for char, active in targets:
             mov = avatar_dir / f"{sid}_{char}.mov"
             if is_video_scene:
@@ -682,7 +682,7 @@ def _plan_avatar_overlays(
     chars_needed = sorted({j["char"] for j in jobs})
     if chars_needed:
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(2, len(chars_needed))) as pre_ex:
-            list(pre_ex.map(_index_character_bank, chars_needed))
+            list(pre_ex.map(index_character_bank, chars_needed))
 
     def _render_job(j: dict[str, Any]) -> tuple[float, float, str, str, Path] | None:
         res = render_avatar_pip_clip(
@@ -892,7 +892,7 @@ def assemble_video(
         sid = clip["scene_id"]
         dur = float(clip["duration"])
         img_path = images_dir / f"{clip['clip_id']}.jpg"
-        scene_vids = _resolve_scene_videos(sid, images_dir)
+        scene_vids = resolve_scene_videos(sid, images_dir)
         seg_mp4 = clips_dir / f"{clip['clip_id']}.mp4"
         if len(scene_vids) >= 2:
             vid_path = scene_vids[0]
@@ -916,7 +916,7 @@ def assemble_video(
                 allow_nvenc=allow_gpu,
             )
         else:
-            vid_path = scene_vids[0] if scene_vids else _resolve_clip_video(clip, images_dir)
+            vid_path = scene_vids[0] if scene_vids else resolve_clip_video(clip, images_dir)
             if vid_path is not None:
                 v_dur = max(0.5, probe_duration(vid_path))
                 tot_scene = max(dur, scene_totals.get(sid, dur))
@@ -976,7 +976,7 @@ def assemble_video(
         # Modo rapido: concat direto sem溶解 (evita 22 lotes de xfade, ~40min -> ~1min).
         _concat_segments_plain(rendered_segments, base_video)
     else:
-        _concat_segments_with_smooth_xfade(
+        concat_segments_with_smooth_xfade(
             rendered_segments,
             visual_clips,
             base_video,
@@ -1085,3 +1085,8 @@ def assemble_video(
         cwd=str(work_dir),
     )
     return out_mp4, out_srt
+
+# Public aliases (prefer these over underscored names)
+concat_segments_with_smooth_xfade = _concat_segments_with_smooth_xfade
+resolve_clip_video = _resolve_clip_video
+resolve_scene_videos = _resolve_scene_videos
