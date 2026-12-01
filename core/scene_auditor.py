@@ -466,6 +466,7 @@ def generate_and_audit_scenes(
     strict_vision: bool = True,
     stop_on_scene_failure: bool = True,
     audit_profile: str = "light",
+    parallel_workers: int = 1,
 ) -> dict[str, Any]:
     """Gera e audita CENA POR CENA (imagem + Veo) antes de passar para a proxima cena; regenera se nao fizer sentido."""
     images_dir.mkdir(parents=True, exist_ok=True)
@@ -752,7 +753,8 @@ def generate_and_audit_scenes(
             failed_ids.append(cid)
         return {"clip_id": cid, "path": str(dst), **final_vis}
 
-    for sc in script_data.get("scenes", []):
+    def _process_one_scene(sc):
+        nonlocal veo_quota_exhausted
         sid = sc["scene_id"]
         sc_clips = clips_by_scene.get(sid) or [{"clip_id": f"{sid}_p1", "scene_id": sid}]
         matched_props = _scene_matching_props(sc, story_props)
@@ -942,7 +944,7 @@ def generate_and_audit_scenes(
                 ),
                 encoding="utf-8",
             )
-            break
+            return
 
         report_path.write_text(
             json.dumps(
@@ -958,6 +960,17 @@ def generate_and_audit_scenes(
             ),
             encoding="utf-8",
         )
+
+
+    scenes = list(script_data.get("scenes", []))
+    if parallel_workers and parallel_workers > 1:
+        with ThreadPoolExecutor(max_workers=parallel_workers) as ex:
+            futures = [ex.submit(_process_one_scene, sc) for sc in scenes]
+            for f in as_completed(futures):
+                f.result()
+    else:
+        for sc in scenes:
+            _process_one_scene(sc)
 
     veo_count = len(list(videos_dir.glob("*.mp4"))) if videos_dir and videos_dir.exists() else 0
     timings_p = artifacts_dir / "tts_timings_v2.json"
