@@ -22,10 +22,12 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from config import FFMPEG_EXE  # noqa: E402
+from core.logging_manager import LEGACY_LOG_DIR, ensure_log_dirs  # noqa: E402
 from core.scene_auditor import audit_voice_consistency  # noqa: E402
 from core.voice_studio import synthesize_all_scenes  # noqa: E402
 
-LOG = ROOT / "work" / "build_v7_tts.log"
+ensure_log_dirs()
+LOG = LEGACY_LOG_DIR / "build_v7_tts.log"
 TTS_RE = re.compile(
     r"\[TTS\]\s+(sc_\d+)\s+\|\s*(\w+)\s+\|\s+([\d.]+)s\s+\|\s+(\S+)"
 )

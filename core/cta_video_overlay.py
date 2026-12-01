@@ -6,6 +6,10 @@ Dois arquivos de referencia (baixados pelo usuario, em `Downloads`):
   * `like-sem-som.mp4` — entra no MEIO do video (sem audio);
   * `like-com-som.mp4` — entra nos ULTIMOS 10 segundos (com o som do sininho).
 
+No filme musical (Regra 38), o CTA sem som entra a cada **60 segundos** e o
+CTA final entra com áudio nos últimos 10 s, sempre como OVERLAY TRANSPARENTE
+(chroma key + alpha). O modo episódico tradicional mantém sua regra propria.
+
 Ambos tem fundo verde solido: chroma key `colorkey=0x00FF00:0.28:0.12`.
 Nao usar `despill` aqui — ele pintava o sino amarelo de laranja. O blend de
 0,12 ja remove o contorno verde sem estragar as cores do desenho.
@@ -28,6 +32,12 @@ from pathlib import Path
 from typing import Any
 
 from config import FFMPEG_EXE, VIDEO_FPS, VIDEO_HEIGHT, VIDEO_WIDTH
+from core.musical_layout import (
+    MUSICAL_CTA_INTERVAL_SECONDS,
+    MUSICAL_CTA_LAYER_MODE,
+    MUSICAL_FINAL_CTA_SECONDS,
+    musical_cta_targets,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 OVERLAY_DIR = ROOT / "assets" / "reference" / "overlays"
@@ -42,8 +52,10 @@ CTA_AUDIO_GAIN_DB = -13.0    # faixa usada quando o CTA NAO concorre com narraç
 # narradora diz a mesma coisa — as duas vozes se sobrepunham. O usuario mandou
 # deixar a animacao e SILENCIAR o audio do video final. Narração tem prioridade.
 CTA_AUDIO_MUTED = True
-CTA_MID_SECONDS = 600        # em videos longos, repetir a cada 10 minutos
-CTA_FINAL_WINDOW_S = 9.5     # "ultimos 10 segundos"
+CTA_MID_SECONDS = 600        # modo episódico tradicional: repetir a cada 10 minutos
+CTA_LONG_MID_SECONDS = MUSICAL_CTA_INTERVAL_SECONDS   # musical (Regra 38): a cada 60 s
+CTA_LONG_AUDIO_MUTED = False
+CTA_FINAL_WINDOW_S = MUSICAL_FINAL_CTA_SECONDS        # "ultimos 10 segundos"
 
 # area util dos arquivos de referencia (1280x720), em fracoes do quadro
 _CROP_X, _CROP_Y = 0.117, 0.055
@@ -71,15 +83,21 @@ def _probe_wh(path: Path) -> tuple[int, int]:
         return 1280, 720
 
 
-def _video_filter(src_w: int, src_h: int, duration: float) -> tuple[str, int, int, int, int]:
+def _video_filter(
+    src_w: int,
+    src_h: int,
+    duration: float,
+    width: int = VIDEO_WIDTH,
+    height: int = VIDEO_HEIGHT,
+) -> tuple[str, int, int, int, int]:
     cx = int(src_w * _CROP_X)
     cy = int(src_h * _CROP_Y)
     cw = int(src_w * _CROP_W)
     ch = int(src_h * _CROP_H)
-    ow = int(VIDEO_WIDTH * CTA_WIDTH_RATIO)
+    ow = int(width * CTA_WIDTH_RATIO)
     oh = int(round(ow * ch / cw))
-    ox = (VIDEO_WIDTH - ow) // 2
-    oy = VIDEO_HEIGHT - oh - int(VIDEO_HEIGHT * CTA_MARGIN_RATIO)
+    ox = (width - ow) // 2
+    oy = height - oh - int(height * CTA_MARGIN_RATIO)
     vf = (
         f"fps={VIDEO_FPS},"
         f"colorkey=0x00FF00:{CTA_SIMILARITY}:{CTA_BLEND},"
@@ -91,11 +109,19 @@ def _video_filter(src_w: int, src_h: int, duration: float) -> tuple[str, int, in
     return vf, ox, oy, ow, oh
 
 
-def render_overlay_clip(src: Path, start_s: float, duration: float, out_mov: Path) -> dict[str, Any]:
+def render_overlay_clip(
+    src: Path,
+    start_s: float,
+    duration: float,
+    out_mov: Path,
+    *,
+    width: int = VIDEO_WIDTH,
+    height: int = VIDEO_HEIGHT,
+) -> dict[str, Any]:
     """Recorta o trecho, remove o verde e gera `.mov` com canal alpha (qtrle)."""
     out_mov.parent.mkdir(parents=True, exist_ok=True)
     sw, sh = _probe_wh(src)
-    vf, ox, oy, ow, oh = _video_filter(sw, sh, duration)
+    vf, ox, oy, ow, oh = _video_filter(sw, sh, duration, width=width, height=height)
     cmd = [FFMPEG_EXE, "-y", "-v", "error", "-ss", f"{start_s:.3f}", "-i", str(src),
            "-t", f"{duration:.3f}", "-an", "-vf", vf, "-c:v", "qtrle",
            "-pix_fmt", "argb", str(out_mov)]
@@ -152,6 +178,7 @@ def plan_ctas(proj_dir: Path, total_dur: float, visual_clips: list[dict[str, Any
         clip = render_overlay_clip(silent, 1.0, dur, work / f"cta_mid_{i:02d}.mov")
         clip["timeline_start"] = round(st, 3)
         clip["position"] = "middle"
+        clip["mode"] = MUSICAL_CTA_LAYER_MODE
         events.append(clip)
 
     # Final: ultimos 10 segundos, com o som do sininho.
@@ -160,6 +187,7 @@ def plan_ctas(proj_dir: Path, total_dur: float, visual_clips: list[dict[str, Any
     final = render_overlay_clip(sounded, 0.5, final_dur, work / "cta_final.mov")
     final["timeline_start"] = round(final_start, 3)
     final["position"] = "final"
+    final["mode"] = MUSICAL_CTA_LAYER_MODE
     events.append(final)
     # Audio: o video final fica SEM VOZ (a narradora ja faz o CTA falado).
     audio = None
@@ -167,7 +195,8 @@ def plan_ctas(proj_dir: Path, total_dur: float, visual_clips: list[dict[str, Any
         audio = render_overlay_audio(sounded, 0.5, final_dur, work / "cta_final_audio.wav")
     payload = {
         "version": 1,
-        "events": [{k: e[k] for k in ("position", "timeline_start", "duration", "x", "y", "width", "height")}
+        "overlay_mode": MUSICAL_CTA_LAYER_MODE,
+        "events": [{k: e[k] for k in ("position", "timeline_start", "duration", "x", "y", "width", "height", "mode")}
                    for e in events],
         "similarity": CTA_SIMILARITY,
         "blend": CTA_BLEND,
@@ -182,6 +211,86 @@ def plan_ctas(proj_dir: Path, total_dur: float, visual_clips: list[dict[str, Any
     return {"events": events, "audio_wav": audio, "enabled": True,
             "similarity": CTA_SIMILARITY, "blend": CTA_BLEND,
             "audio_gain_db": CTA_AUDIO_GAIN_DB, "audio_muted": CTA_AUDIO_MUTED}
+
+
+def plan_long_music_ctas(
+    total_dur: float,
+    work_dir: Path,
+    *,
+    width: int = VIDEO_WIDTH,
+    height: int = VIDEO_HEIGHT,
+    silent_ref: Path | None = None,
+    sounded_ref: Path | None = None,
+) -> dict[str, Any]:
+    """Planeja CTA sem som a cada 60 s (Regra 38) e CTA final com áudio."""
+    silent = silent_ref or cta_reference("like-sem-som.mp4")
+    sounded = sounded_ref or cta_reference("like-com-som.mp4")
+    if silent is None:
+        raise FileNotFoundError("CTA sem som ausente: assets/reference/overlays/like-sem-som.mp4")
+    if sounded is None:
+        raise FileNotFoundError("CTA final com som ausente: assets/reference/overlays/like-com-som.mp4")
+    if total_dur <= 0:
+        raise ValueError("Duração inválida para o CTA")
+
+    work_dir.mkdir(parents=True, exist_ok=True)
+    final_dur = min(CTA_FINAL_WINDOW_S, max(3.0, total_dur * 0.2))
+    final_start = max(0.0, total_dur - final_dur)
+    events: list[dict[str, Any]] = []
+    targets = musical_cta_targets(
+        total_dur, interval=CTA_LONG_MID_SECONDS, final_seconds=final_dur,
+    )
+    for index, target in enumerate(targets):
+        duration = min(4.5, max(2.0, final_start - target - 0.5))
+        if duration <= 0:
+            continue
+        clip = render_overlay_clip(
+            silent, 1.0, duration, work_dir / f"cta_mid_{index:03d}.mov",
+            width=width, height=height,
+        )
+        clip["timeline_start"] = float(target)
+        clip["position"] = "middle"
+        clip["mode"] = MUSICAL_CTA_LAYER_MODE
+        events.append(clip)
+
+    final = render_overlay_clip(
+        sounded, 0.5, final_dur, work_dir / "cta_final.mov",
+        width=width, height=height,
+    )
+    final["timeline_start"] = round(final_start, 3)
+    final["position"] = "final"
+    final["mode"] = MUSICAL_CTA_LAYER_MODE
+    events.append(final)
+    audio = render_overlay_audio(sounded, 0.5, final_dur, work_dir / "cta_final_audio.wav")
+    payload = {
+        "version": 3,
+        "mode": "long_music",
+        "overlay_mode": MUSICAL_CTA_LAYER_MODE,
+        "rendering": "overlay alpha (.mov qtrle) aplicado com -itsoffset + enable=between",
+        "events": [
+            {key: event[key] for key in ("position", "timeline_start", "duration", "x", "y", "width", "height", "mode")}
+            for event in events
+        ],
+        "interval_seconds": CTA_LONG_MID_SECONDS,
+        "similarity": CTA_SIMILARITY,
+        "blend": CTA_BLEND,
+        "fade_s": CTA_FADE_S,
+        "audio_gain_db": CTA_AUDIO_GAIN_DB,
+        "audio_muted": CTA_LONG_AUDIO_MUTED,
+        "sources": {"middle": "like-sem-som.mp4", "final": "like-com-som.mp4"},
+    }
+    (work_dir / "cta_plan.json").write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    return {
+        "events": events,
+        "audio_wav": audio,
+        "enabled": True,
+        "interval_seconds": CTA_LONG_MID_SECONDS,
+        "similarity": CTA_SIMILARITY,
+        "blend": CTA_BLEND,
+        "audio_gain_db": CTA_AUDIO_GAIN_DB,
+        "audio_muted": CTA_LONG_AUDIO_MUTED,
+    }
 
 
 def mix_cta_audio(mix_m4a: Path, cta_wav: Path, start_s: float, total_dur: float, out_m4a: Path) -> Path:

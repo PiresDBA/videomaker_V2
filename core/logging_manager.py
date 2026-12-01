@@ -11,11 +11,16 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import platform
 import re
 import shutil
 import sys
 import threading
+import time
+import uuid
 import zipfile
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime
 from pathlib import Path
 from typing import Any, TextIO
@@ -27,13 +32,26 @@ PROJECT_LOG_DIR = LOG_DIR / "projects"
 ARCHIVE_LOG_DIR = LOG_DIR / "archive"
 ARCHIVE_UNPACKED_DIR = ARCHIVE_LOG_DIR / "unpacked"
 LEGACY_LOG_DIR = LOG_DIR / "legacy"
+TELEMETRY_DIR = LOG_DIR / "telemetry"
+LOCK_DIR = LOG_DIR / ".locks"
 ROTATION_STATE_FILE = LOG_DIR / "rotation_state.json"
 FLOW_EVENTS_FILE = LOG_DIR / "flow_accounts.jsonl"
 FLOW_LOG_FILE = LOG_DIR / "flow_accounts.log"
+TELEMETRY_SCHEMA = "VIDEOMAKER_TELEMETRY_V1"
 
 KEEP_UNCOMPACTED_PROJECTS = 3
 ROTATE_EVERY_PROJECTS = 3
 _LOG_LOCK = threading.RLock()
+_CURRENT_RUN_ID: ContextVar[str] = ContextVar("videomaker_current_run_id", default="")
+_EMAIL_RE = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.I)
+_URL_RE = re.compile(r"https?://\S+", re.I)
+_TOKEN_RE = re.compile(r"(?i)\b(token|secret|password|api[_-]?key|authorization)\b\s*[:=]\s*\S+")
+_WINDOWS_PATH_RE = re.compile(r"\b[A-Za-z]:\\[^\s|]+")
+_SENSITIVE_KEY_RE = re.compile(
+    r"prompt|narration|email|e-mail|token|secret|password|credential|api[_-]?key|"
+    r"authorization|cookie|url|uri|signed|project_dir|output_path|wav_path|file_path|path",
+    re.I,
+)
 
 
 def _safe_slug(value: str) -> str:
@@ -49,8 +67,131 @@ def _timestamp() -> str:
     return _now().strftime("%Y%m%d_%H%M%S_%f")
 
 
+def _pid_is_alive(pid: int) -> bool:
+    if int(pid or 0) <= 0:
+        return False
+    if os.name != "nt":
+        try:
+            os.kill(int(pid), 0)
+            return True
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+        except Exception:
+            return False
+    try:
+        import ctypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.argtypes = [ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong]
+        kernel32.OpenProcess.restype = ctypes.c_void_p
+        kernel32.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
+        kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+        process_query_limited_information = 0x1000
+        handle = kernel32.OpenProcess(process_query_limited_information, False, int(pid))
+        if not handle:
+            return False
+        try:
+            exit_code = ctypes.c_ulong()
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                return False
+            return int(exit_code.value) == 259  # STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
+    except Exception:
+        return False
+
+
+@contextmanager
+def _interprocess_lock(path: Path):
+    """Lock simples de arquivo para serializar rotacao/estado entre processos."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+b") as handle:
+        if os.name == "nt":
+            import msvcrt
+
+            handle.seek(0, os.SEEK_END)
+            if handle.tell() == 0:
+                handle.write(b"\0")
+                handle.flush()
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+            try:
+                yield
+            finally:
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+def _append_jsonl(path: Path, line: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lock_name = hashlib.sha256(str(path.resolve()).encode("utf-8")).hexdigest()[:20] + ".lock"
+    with _interprocess_lock(LOCK_DIR / lock_name):
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(line + "\n")
+
+
+def _sanitize_text(value: Any) -> str:
+    text = str(value)
+    text = _EMAIL_RE.sub("[REDACTED_EMAIL]", text)
+    text = _URL_RE.sub("[REDACTED_URL]", text)
+    text = _TOKEN_RE.sub("[REDACTED_SECRET]", text)
+    text = _WINDOWS_PATH_RE.sub("[REDACTED_PATH]", text)
+    return text[:500]
+
+
+def _sanitize_mapping(values: dict[str, Any] | None) -> dict[str, Any]:
+    sanitized: dict[str, Any] = {}
+    for key, value in dict(values or {}).items():
+        key_text = str(key)
+        lowered = key_text.lower()
+        if _SENSITIVE_KEY_RE.search(lowered) and not lowered.endswith(("_chars", "_count", "_bytes", "_seconds", "_ms")):
+            continue
+        if isinstance(value, dict):
+            sanitized[key_text] = _sanitize_mapping(value)
+        elif isinstance(value, (list, tuple)):
+            sanitized[key_text] = [_sanitize_text(item) for item in value]
+        elif isinstance(value, str):
+            sanitized[key_text] = _sanitize_text(value)
+        elif value is None or isinstance(value, (bool, int, float)):
+            sanitized[key_text] = value
+        else:
+            sanitized[key_text] = _sanitize_text(value)
+    return sanitized
+
+
+def _directory_has_active_run(directory: Path) -> bool:
+    for marker in directory.glob(".active_run_*.marker"):
+        try:
+            data = json.loads(marker.read_text(encoding="utf-8"))
+            if _pid_is_alive(int(data.get("pid") or 0)):
+                return True
+        except Exception:
+            # Marcador invalido é tratado de forma conservadora: não arquiva.
+            return True
+        marker.unlink(missing_ok=True)
+    return False
+
+
 def ensure_log_dirs() -> None:
-    for directory in (LOG_DIR, PROJECT_LOG_DIR, ARCHIVE_LOG_DIR, ARCHIVE_UNPACKED_DIR, LEGACY_LOG_DIR):
+    for directory in (
+        LOG_DIR,
+        PROJECT_LOG_DIR,
+        ARCHIVE_LOG_DIR,
+        ARCHIVE_UNPACKED_DIR,
+        LEGACY_LOG_DIR,
+        TELEMETRY_DIR,
+        LOCK_DIR,
+    ):
         directory.mkdir(parents=True, exist_ok=True)
 
 
@@ -68,11 +209,14 @@ def _unique_path(path: Path) -> Path:
 
 
 def migrate_legacy_root_logs() -> list[Path]:
-    """Move logs historicos da raiz para logs/legacy sem apagar nem sobrescrever."""
+    """Move logs da raiz para logs/legacy de forma incremental e sem sobrescrever.
+
+    A varredura roda em toda execucao do pipeline. Logs criados depois da primeira
+    migracao tambem são coletados; arquivos abertos por outro processo permanecem
+    na raiz e sao tentados novamente na proxima execucao.
+    """
     ensure_log_dirs()
     marker = LOG_DIR / ".legacy_logs_migrated"
-    if marker.exists():
-        return []
     moved: list[Path] = []
     failures: list[str] = []
     for source in sorted((LOG_DIR.parent).glob("*.log")):
@@ -95,7 +239,9 @@ def log_flow_event(event: str, account_id: str = "", **fields: Any) -> None:
     """Registra eventos de abertura/falha/ocupacao/cota/liberacao em JSONL e texto."""
     ensure_log_dirs()
     payload: dict[str, Any] = {
+        "schema": "VIDEOMAKER_FLOW_EVENT_V1",
         "ts": _now().isoformat(timespec="seconds"),
+        "run_id": _CURRENT_RUN_ID.get(),
         "pid": os.getpid(),
         "event": str(event),
         "account_id": str(account_id or ""),
@@ -103,10 +249,12 @@ def log_flow_event(event: str, account_id: str = "", **fields: Any) -> None:
     payload.update(fields)
     line = json.dumps(payload, ensure_ascii=False, default=str)
     with _LOG_LOCK:
-        with FLOW_EVENTS_FILE.open("a", encoding="utf-8") as handle:
-            handle.write(line + "\n")
+        _append_jsonl(FLOW_EVENTS_FILE, line)
         details = " | ".join(f"{key}={value}" for key, value in fields.items())
-        text = f"{payload['ts']} pid={payload['pid']} {event} {account_id}"
+        text = f"{payload['ts']} pid={payload['pid']}"
+        if payload.get("run_id"):
+            text += f" run_id={payload['run_id']}"
+        text += f" {event} {account_id}"
         if details:
             text += f" | {details}"
         with FLOW_LOG_FILE.open("a", encoding="utf-8") as handle:
@@ -160,16 +308,71 @@ class RunLogSession:
         self.directory = PROJECT_LOG_DIR / self.slug
         self.directory.mkdir(parents=True, exist_ok=True)
         self.path = self.directory / f"pipeline_{_timestamp()}.log"
+        self.run_id = uuid.uuid4().hex
+        self.telemetry_path = self.directory / f"telemetry_{self.run_id}.jsonl"
+        self._started_monotonic = time.perf_counter()
+        self._context = {
+            "python": platform.python_version(),
+            "platform": platform.system(),
+            "machine": platform.machine(),
+        }
         self._handle = self.path.open("a", encoding="utf-8", buffering=1)
+        self._active_marker = self.directory / f".active_run_{self.run_id}_{os.getpid()}.marker"
+        self._active_marker.write_text(
+            json.dumps({"run_id": self.run_id, "slug": self.slug, "pid": os.getpid(), "started_at": _now().isoformat()}, ensure_ascii=False),
+            encoding="utf-8",
+        )
         self._stdout = sys.stdout
         self._stderr = sys.stderr
         self._stdout_tee = _TeeStream(self._stdout, self._handle)
         self._stderr_tee = _TeeStream(self._stderr, self._handle)
+        self._run_token = None
         self._closed = False
+
+    @property
+    def elapsed_s(self) -> float:
+        return round(time.perf_counter() - self._started_monotonic, 3)
+
+    def telemetry(
+        self,
+        event: str,
+        *,
+        stage: str = "",
+        status: str = "",
+        metrics: dict[str, Any] | None = None,
+        context: dict[str, Any] | None = None,
+        error: BaseException | None = None,
+    ) -> None:
+        """Grava telemetria JSONL diaria e uma copia por execucao, sem dados sensiveis."""
+        ensure_log_dirs()
+        payload: dict[str, Any] = {
+            "schema": TELEMETRY_SCHEMA,
+            "ts": _now().isoformat(timespec="milliseconds"),
+            "run_id": self.run_id,
+            "slug": self.slug,
+            "pid": os.getpid(),
+            "event": str(event),
+            "stage": str(stage or ""),
+            "status": str(status or ""),
+            "elapsed_s": self.elapsed_s,
+            "metrics": _sanitize_mapping(metrics),
+            "context": _sanitize_mapping({**self._context, **dict(context or {})}),
+        }
+        if error is not None:
+            payload["error"] = {
+                "type": type(error).__name__,
+                "message": _sanitize_text(error),
+            }
+        line = json.dumps(payload, ensure_ascii=False, default=str)
+        daily_path = TELEMETRY_DIR / f"telemetry_{_now():%Y%m%d}.jsonl"
+        with _LOG_LOCK:
+            for path in (daily_path, self.telemetry_path):
+                _append_jsonl(path, line)
 
     def start(self) -> "RunLogSession":
         sys.stdout = self._stdout_tee
         sys.stderr = self._stderr_tee
+        self._run_token = _CURRENT_RUN_ID.set(self.run_id)
         return self
 
     def close(self) -> None:
@@ -184,6 +387,10 @@ class RunLogSession:
                 sys.stderr = self._stderr
             self._handle.close()
             self._closed = True
+            if self._run_token is not None:
+                _CURRENT_RUN_ID.reset(self._run_token)
+                self._run_token = None
+            self._active_marker.unlink(missing_ok=True)
 
     def __enter__(self) -> "RunLogSession":
         return self.start()
@@ -302,7 +509,7 @@ def _archive_project_logs(slug: str, source: Path) -> dict[str, Any]:
 def rotate_project_logs() -> list[dict[str, Any]]:
     """Arquiva projetos fora dos tres mais recentes; incremental e idempotente."""
     ensure_log_dirs()
-    with _LOG_LOCK:
+    with _interprocess_lock(LOG_DIR / ".rotation.lock"), _LOG_LOCK:
         state = _load_rotation_state()
         completed = [str(row.get("slug") or row) if isinstance(row, dict) else str(row)
                      for row in state.get("completed_projects", [])]
@@ -312,6 +519,8 @@ def rotate_project_logs() -> list[dict[str, Any]]:
 
         for source in sorted(PROJECT_LOG_DIR.iterdir()):
             if not source.is_dir() or source.name in keep:
+                continue
+            if _directory_has_active_run(source):
                 continue
             slug = source.name
             try:
@@ -365,7 +574,7 @@ def mark_project_completed(
 ) -> dict[str, Any]:
     """Conta um projeto concluido uma unica vez e dispara a rotacao incremental."""
     safe_slug = _safe_slug(slug)
-    with _LOG_LOCK:
+    with _interprocess_lock(LOG_DIR / ".rotation.lock"), _LOG_LOCK:
         state = _load_rotation_state()
         rows = state.setdefault("completed_projects", [])
         normalized = [str(row.get("slug") or row) if isinstance(row, dict) else str(row) for row in rows]

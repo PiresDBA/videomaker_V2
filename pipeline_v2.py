@@ -33,7 +33,7 @@ from core.media_studio import (
     generate_veo_videos_for_episode,
     select_veo_scenes,
 )
-from core.motion_shorts import export_3_shorts_pack
+from core.motion_shorts import export_3_shorts_pack, is_musical_script
 from core.pacing_planner import build_pacing_plan
 from core.scene_auditor import generate_and_audit_scenes
 from core.script_engine import generate_script, normalize_script_records, validate_script_schema
@@ -87,7 +87,211 @@ def should_generate_new_veo(
     return True
 
 
+def _telemetry_context(args: argparse.Namespace) -> dict:
+    """Contexto seguro para telemetria: opcoes e contagens, nunca prompts ou credenciais."""
+    return {
+        "stage": str(getattr(args, "stage", "") or ""),
+        "tts_provider": str(getattr(args, "tts_provider", "") or ""),
+        "veo_videos": int(getattr(args, "veo_videos", 0) or 0),
+        "audit_profile": str(getattr(args, "audit_profile", "") or ""),
+        "avatar_mode": str(getattr(args, "avatar_mode", "") or ""),
+        "skip_images": bool(getattr(args, "skip_images", False)),
+        "skip_veo": bool(getattr(args, "skip_veo", False)),
+        "skip_tts": bool(getattr(args, "skip_tts", False)),
+        "skip_short": bool(getattr(args, "skip_short", False)),
+        "force": bool(getattr(args, "force", False)),
+        "publish_pt": bool(getattr(args, "publish_pt", False)),
+        "publish_shorts_pt": bool(getattr(args, "publish_shorts_pt", False)),
+        "prompt_chars": len(str(getattr(args, "prompt", "") or "")),
+        "has_script_file": bool(getattr(args, "script_file", "")),
+        "has_legacy_dir": bool(getattr(args, "legacy_dir", "")),
+        "long_music": bool(getattr(args, "long_music_dir", "")),
+        "long_music_target_hours": float(getattr(args, "long_music_target_hours", 0) or 0),
+        "long_music_crossfade": float(getattr(args, "long_music_crossfade", 0) or 0),
+        "long_music_resolution": str(getattr(args, "long_music_resolution", "") or ""),
+        "natal_music": bool(getattr(args, "natal_music_dir", "")),
+        "natal_music_resolution": str(getattr(args, "natal_music_resolution", "") or ""),
+    }
+
+
+def _record_telemetry(
+    args: argparse.Namespace,
+    event: str,
+    *,
+    stage: str,
+    status: str = "success",
+    metrics: dict | None = None,
+    error: BaseException | None = None,
+) -> None:
+    """Registra um marco do pipeline sem interromper a produca se o log falhar."""
+    session = getattr(args, "_run_log", None)
+    if session is None:
+        return
+    safe_metrics = dict(metrics or {})
+    cumulative = dict(getattr(args, "_telemetry_metrics", {}) or {})
+    cumulative.update(safe_metrics)
+    setattr(args, "_telemetry_metrics", cumulative)
+    try:
+        session.telemetry(
+            event,
+            stage=stage,
+            status=status,
+            metrics=safe_metrics,
+            context=getattr(args, "_telemetry_context", {}),
+            error=error,
+        )
+    except Exception as exc:
+        print(f"[TELEMETRY] aviso: nao foi possivel registrar '{event}': {exc}", file=sys.stderr)
+
+
 def run_pipeline(args: argparse.Namespace) -> int:
+    if getattr(args, "natal_music_dir", ""):
+        from core.natal_music_film import render_natal_music_film
+
+        conflicts = [
+            flag for flag in ("prompt", "script_file", "legacy_dir", "batch_scan", "long_music_dir")
+            if getattr(args, flag, "")
+        ]
+        if conflicts:
+            raise ValueError(
+                "--natal-music-dir é um modo isolado e não pode ser combinado com: "
+                + ", ".join(f"--{flag.replace('_', '-')}" for flag in conflicts)
+            )
+        source_dir = Path(args.natal_music_dir).resolve()
+        slug = args.slug or slugify(source_dir.name)
+        output_path = (
+            Path(args.natal_music_output).resolve()
+            if getattr(args, "natal_music_output", "")
+            else source_dir / f"{slug}_musical_natal.mp4"
+        )
+        if output_path.exists() and not getattr(args, "force", False):
+            raise FileExistsError(f"Saída já existe: {output_path}. Use --force para sobrescrever.")
+        if output_path.exists():
+            output_path.unlink()
+        _record_telemetry(
+            args, "natal_music_started", stage="natal-music", status="started",
+            metrics={"resolution": args.natal_music_resolution, "cta": not bool(args.natal_no_cta)},
+        )
+        try:
+            result = render_natal_music_film(
+                source_dir,
+                output_path,
+                resolution=args.natal_music_resolution,
+                allow_nvenc=not bool(args.disable_nvenc),
+                with_cta=not bool(args.natal_no_cta),
+                force_particles=bool(args.natal_force_particles),
+                force_overlay_kinds=(
+                    ({"opening"} if getattr(args, "natal_force_opening", False) else set())
+                    | set(getattr(args, "natal_force_overlay_kind", []) or [])
+                ) or None,
+                max_minutes=getattr(args, "natal_max_minutes", None),
+                watermark_scale=getattr(args, "natal_watermark_scale", 1.0),
+                overlay_kinds_override=getattr(args, "natal_overlay_kind", None),
+            )
+        except Exception as exc:
+            _record_telemetry(args, "natal_music_failed", stage="natal-music", status="failed", error=exc)
+            raise
+        _record_telemetry(
+            args, "natal_music_completed", stage="natal-music", status="success",
+            metrics={
+                "videos": result["videos"], "images": result["images"],
+                "tracks": len(result["playlist"]), "repeats": result["repeats"],
+                "duration": result["duration"], "cta_events": result.get("cta_events", 0),
+                "elapsed_s": result["elapsed_seconds"],
+            },
+        )
+        setattr(args, "_completed_project", {
+            "slug": slug, "project_dir": output_path.parent,
+            "output_path": output_path, "status": "approved",
+        })
+        return 0
+
+    if getattr(args, "long_music_dir", ""):
+        from core.long_music_video import render_long_music_video
+
+        conflicts = [
+            flag for flag in ("prompt", "script_file", "legacy_dir", "batch_scan")
+            if getattr(args, flag, "")
+        ]
+        if conflicts:
+            raise ValueError(
+                "--long-music-dir é um modo isolado e não pode ser combinado com: "
+                + ", ".join(f"--{flag.replace('_', '-')}" for flag in conflicts)
+            )
+        video_dir = Path(args.long_music_dir).resolve()
+        slug = args.slug or slugify(video_dir.name)
+        output_path = (
+            Path(args.long_music_output).resolve()
+            if getattr(args, "long_music_output", "")
+            else video_dir.parent / f"{slug}_musical_longo.mp4"
+        )
+        music_dir = Path(args.long_music_tracks_dir).resolve() if getattr(args, "long_music_tracks_dir", "") else video_dir
+        extra_music_dirs = [Path(path).resolve() for path in (getattr(args, "long_music_tracks_dir_extra", []) or [])]
+        cta_silent = (
+            Path(args.long_music_cta_silent).resolve()
+            if getattr(args, "long_music_cta_silent", "")
+            else next((path for path in (video_dir / "CTA-sem-som.mp4", video_dir / "like-sem-som.mp4") if path.is_file()), None)
+        )
+        cta_sounded = (
+            Path(args.long_music_cta_sounded).resolve()
+            if getattr(args, "long_music_cta_sounded", "")
+            else next((path for path in (video_dir / "CTA-com-som.mp4", video_dir / "like-com-som.mp4") if path.is_file()), None)
+        )
+        _record_telemetry(
+            args,
+            "long_music_started",
+            stage="long-music",
+            status="started",
+            metrics={
+                "target_hours": float(args.long_music_target_hours),
+                "crossfade": float(args.long_music_crossfade),
+                "resolution": args.long_music_resolution,
+            },
+        )
+        try:
+            result = render_long_music_video(
+                video_dir,
+                output_path,
+                music_dir=music_dir,
+                extra_music_dirs=extra_music_dirs,
+                target_hours=float(args.long_music_target_hours),
+                crossfade_seconds=float(args.long_music_crossfade),
+                resolution=args.long_music_resolution,
+                allow_nvenc=not bool(args.disable_nvenc),
+                keep_work=bool(args.long_music_keep_work),
+                overwrite=bool(args.force),
+                cta_silent_path=cta_silent,
+                cta_sounded_path=cta_sounded,
+            )
+        except Exception as exc:
+            _record_telemetry(args, "long_music_failed", stage="long-music", status="failed", error=exc)
+            raise
+        _record_telemetry(
+            args,
+            "long_music_completed",
+            stage="long-music",
+            status="success",
+            metrics={
+                "videos": result["videos"],
+                "tracks": result["tracks"],
+                "target_hours": result["target_hours"],
+                "duration": result["duration"],
+                "crossfade": result["crossfade"],
+                "cta_events": result.get("cta_events", 0),
+                "cta_interval_seconds": result.get("cta_interval_seconds", 0),
+                "cta_audio_muted": result.get("cta_audio_muted"),
+                "bytes": result["bytes"],
+                "elapsed_s": result["elapsed_s"],
+            },
+        )
+        setattr(args, "_completed_project", {
+            "slug": slug,
+            "project_dir": output_path.parent,
+            "output_path": output_path,
+            "status": "approved",
+        })
+        return 0
+
     if args.batch_scan:
         rows = batch_scan_legacy_root(Path(args.batch_scan))
         out_rep = PROJECTS_DIR.parent / "legacy_batch_audit.json"
@@ -286,6 +490,15 @@ def run_pipeline(args: argparse.Namespace) -> int:
 
     # 2. PROMPTS DE IMAGEM
     generate_prompts_for_script(script_data, prompts_path)
+    _record_telemetry(
+        args,
+        "script_ready",
+        stage="script",
+        metrics={
+            "scenes": len(script_data.get("scenes", [])),
+            "words": sum(len(str(sc.get("text") or "").split()) for sc in script_data.get("scenes", [])),
+        },
+    )
     if args.stage == "script":
         print(f"OK script + prompts + metadados -> {script_path}")
         return 0
@@ -320,6 +533,12 @@ def run_pipeline(args: argparse.Namespace) -> int:
             force=args.force,
         )
     timings_path.write_text(json.dumps(timings, ensure_ascii=False, indent=2), encoding="utf-8")
+    _record_telemetry(
+        args,
+        "tts_ready",
+        stage="tts",
+        metrics={"audio_clips": len(timings), "provider": args.tts_provider},
+    )
     if args.stage == "tts":
         return 0
 
@@ -335,6 +554,12 @@ def run_pipeline(args: argparse.Namespace) -> int:
     pacing_path.write_text(json.dumps(visual_clips, ensure_ascii=False, indent=2), encoding="utf-8")
     prompts_path.write_text(json.dumps(final_prompts, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"Pacing: {len(visual_clips)} sub-clips visuais (<= 5s cada)", flush=True)
+    _record_telemetry(
+        args,
+        "pacing_ready",
+        stage="pacing",
+        metrics={"visual_clips": len(visual_clips)},
+    )
     if args.stage == "pacing":
         return 0
 
@@ -477,6 +702,19 @@ def run_pipeline(args: argparse.Namespace) -> int:
                     f"Regeneradas={len(sc_audit['regenerated_clips'])} | Falhas={len(sc_audit['failed_clips'])}",
                     flush=True,
                 )
+                _record_telemetry(
+                    args,
+                    "scene_audit",
+                    stage="images",
+                    status="success" if sc_audit["approved"] else "failed",
+                    metrics={
+                        "approved": bool(sc_audit["approved"]),
+                        "veo_videos": int(sc_audit["veo_videos_count"]),
+                        "veo_target": len(veo_scene_ids),
+                        "regenerated_clips": len(sc_audit["regenerated_clips"]),
+                        "failed_clips": len(sc_audit["failed_clips"]),
+                    },
+                )
                 if not sc_audit["approved"]:
                     print("  [SCENE-AUDIT-FAIL] Falhas impeditivas:", sc_audit["failed_clips"], sc_audit.get("voice_errors", []), flush=True)
                     return 2
@@ -494,6 +732,16 @@ def run_pipeline(args: argparse.Namespace) -> int:
                         proj_dir=proj_dir,
                     )
                     print(f"Veo 3.1 Lite concluidos: {len(veo_map)}/{target_veo}", flush=True)
+                _record_telemetry(
+                    args,
+                    "media_generated",
+                    stage="images",
+                    metrics={
+                        "images": len(list(images_dir.glob("*.jpg"))),
+                        "videos": len([p for p in videos_dir.glob("*.mp4") if p.stat().st_size > 50_000]),
+                        "veo_target": target_veo,
+                    },
+                )
 
     # Rajada (burst): deriva os quadros extras a partir da imagem aprovada da cena (0 crédito)
     try:
@@ -516,6 +764,15 @@ def run_pipeline(args: argparse.Namespace) -> int:
     except Exception as exc:
         print(f"[BURST] aviso na derivação: {str(exc)[:160]}", flush=True)
 
+    _record_telemetry(
+        args,
+        "images_ready",
+        stage="images",
+        metrics={
+            "images": len(list(images_dir.glob("*.jpg"))),
+            "videos": len([p for p in videos_dir.glob("*.mp4") if p.stat().st_size > 50_000]),
+        },
+    )
     if args.stage == "images":
         return 0
 
@@ -543,6 +800,12 @@ def run_pipeline(args: argparse.Namespace) -> int:
             disable_nvenc=bool(getattr(args, "disable_nvenc", False)),
         )
         print(f"Video 16:9 pronto: {out_16_9}", flush=True)
+        _record_telemetry(
+            args,
+            "video_rendered",
+            stage="render",
+            metrics={"video_bytes": out_16_9.stat().st_size if out_16_9.exists() else 0},
+        )
 
     if args.stage not in ("audit", "publish"):
         if out_9_16 is not None:
@@ -554,6 +817,7 @@ def run_pipeline(args: argparse.Namespace) -> int:
                     slug,
                     hook_badge=script_data["thumb_hook"],
                     target_seconds=getattr(args, "short_seconds", None),
+                    with_avatars=not is_musical_script(script_data),
                 )
                 print(f"3 Shorts Split 70/30 prontos ({len(shorts_list)}):", [s.name for s in shorts_list], flush=True)
             else:
@@ -573,6 +837,16 @@ def run_pipeline(args: argparse.Namespace) -> int:
                 thumbs = generate_thumbnail_variants(first_img, thumbs_dir, hook_words=script_data["thumb_hook"])
                 print("Thumbnails A/B prontas:", [t.name for t in thumbs], flush=True)
 
+    _record_telemetry(
+        args,
+        "derivatives_ready",
+        stage="shorts",
+        metrics={
+            "shorts": len([p for p in output_dir.glob(f"{slug}_short*.mp4") if p.is_file()]),
+            "thumbnails": len([p for p in thumbs_dir.glob("*.jpg") if p.is_file()]),
+        },
+    )
+
     # 7. AUTO-AUDITORIA FINAL OBRIGATORIA
     audit = run_final_audit(
         proj_dir=proj_dir,
@@ -588,11 +862,19 @@ def run_pipeline(args: argparse.Namespace) -> int:
         require_media_manifest=bool(args.skip_images or getattr(args, "skip_veo", False)),
     )
     print(f"Auto-Auditoria Final: APPROVED={audit['approved']} | Issues={audit['issues_count']}", flush=True)
+    _record_telemetry(
+        args,
+        "final_audit",
+        stage="audit",
+        status="success" if audit["approved"] else "failed",
+        metrics={"approved": bool(audit["approved"]), "issues": int(audit["issues_count"])},
+    )
     if not audit["approved"]:
         for iss in audit["issues"]:
             print("  [AUDIT-FAIL]", iss, flush=True)
         return 2
 
+    published_count = 0
     if getattr(args, "publish_pt", False) or args.stage == "publish":
         hero = images_dir / f"{visual_clips[0]['clip_id']}.jpg"
         rec = publish_episode_youtube_pt(
@@ -607,6 +889,7 @@ def run_pipeline(args: argparse.Namespace) -> int:
             badge_text=getattr(args, "thumb_badge", "VOCÊ NÃO VAI ACREDITAR!"),
         )
         print(f"YouTube PT publicado: {rec['url']} | Title: {rec['title']}", flush=True)
+        published_count += 1
 
     if getattr(args, "publish_shorts_pt", False):
         short_files = [
@@ -625,6 +908,14 @@ def run_pipeline(args: argparse.Namespace) -> int:
         )
         for sr in s_recs:
             print(f"YouTube PT Short publicado: {sr['url']} | Title: {sr['title']}", flush=True)
+        published_count += len(s_recs)
+    if published_count:
+        _record_telemetry(
+            args,
+            "publish_completed",
+            stage="publish",
+            metrics={"published_videos": published_count},
+        )
     if out_16_9.is_file():
         # A conclusao e registrada depois que main fecha o log desta execucao,
         # evitando arquivar no Windows uma pasta com arquivo ainda aberto.
@@ -644,6 +935,26 @@ def main() -> int:
     ap.add_argument("--script-file", default="", help="Caminho para script_v2.json pronto")
     ap.add_argument("--legacy-dir", default="", help="Pasta de um video legado para auditar e refazer no motor v2")
     ap.add_argument("--batch-scan", default="", help="Escaneia e audita todas as pastas de video dentro de um diretorio")
+    ap.add_argument("--long-music-dir", default="", help="Modo filme musical longo: diretório com vídeos para loop, sem narração/Avatar")
+    ap.add_argument("--long-music-tracks-dir", default="", help="Diretório das músicas; se omitido, usa o mesmo de --long-music-dir")
+    ap.add_argument("--long-music-tracks-dir-extra", action="append", default=[], help="Diretório adicional de músicas; pode repetir e entra depois do principal")
+    ap.add_argument("--long-music-output", default="", help="MP4 final; se omitido, cria <slug>_musical_longo.mp4 ao lado da pasta de vídeos")
+    ap.add_argument("--long-music-cta-silent", default="", help="CTA sem som; se omitido, procura CTA-sem-som.mp4/like-sem-som.mp4")
+    ap.add_argument("--long-music-cta-sounded", default="", help="CTA final com som; se omitido, procura CTA-com-som.mp4/like-com-som.mp4")
+    ap.add_argument("--long-music-target-hours", type=float, default=2.5, help="Duração-alvo em horas (padrão: 2,5h)")
+    ap.add_argument("--long-music-crossfade", type=float, default=1.0, help="Crossfade em segundos entre vídeos e músicas (padrão: 1s)")
+    ap.add_argument("--long-music-resolution", choices=("1080", "720"), default="1080", help="Resolução 16:9 do filme longo")
+    ap.add_argument("--long-music-keep-work", action="store_true", help="Preserva intermediários após concluir")
+    ap.add_argument("--natal-music-dir", default="", help="Modo filme musical de Natal: vídeos + imagens + musicas/ com playlist numerada e partículas Blender")
+    ap.add_argument("--natal-music-output", default="", help="MP4 final do modo Natal (padrão: <slug>_musical_natal.mp4 na pasta de origem)")
+    ap.add_argument("--natal-music-resolution", choices=("1080", "720"), default="1080", help="Resolução do filme musical de Natal")
+    ap.add_argument("--natal-no-cta", action="store_true", help="Desliga o CTA a cada 5 minutos no modo Natal")
+    ap.add_argument("--natal-force-particles", action="store_true", help="Regera os overlays de partículas mesmo com cache")
+    ap.add_argument("--natal-force-opening", action="store_true", help="Regera somente a saudação animada de abertura")
+    ap.add_argument("--natal-force-overlay-kind", action="append", default=[], help="Regera só este overlay (repetível)")
+    ap.add_argument("--natal-max-minutes", type=float, default=None, help="Limita a duração (teste)")
+    ap.add_argument("--natal-watermark-scale", type=float, default=1.0, help="Escala do logo Merry Christmas")
+    ap.add_argument("--natal-overlay-kind", action="append", default=None, help="Força este overlay em todas as imagens (repetível)")
     ap.add_argument("--stage", choices=("all", "avatar-only", "script", "tts", "pacing", "images", "shorts", "audit", "publish"), default="all")
     ap.add_argument("--build-avatar", choices=("luna",), default="", help="Gera o pacote de avatar Luna dentro do programa")
     ap.add_argument("--tts-provider", choices=("voice_studio", "gemini_emotion", "chirp3_hd", "auto"), default="voice_studio", help="Voice Studio local (padrao: Luninha/Frida/Simone-feliz, com emoção) → fallback Chirp 3 HD; Edge TTS proibido (Regra de Ouro)")
@@ -692,14 +1003,34 @@ def main() -> int:
     ap.add_argument("--flow-account-ids", default="", help="Lista separada por virgula para aprendizado (ex: acc_2,acc_3)")
     ap.add_argument("--save-learned-session", default="", help="Captura e guarda imediatamente a sessao/cliques/projeto da conta informada")
     args = ap.parse_args()
-    log_slug = args.slug or slugify(args.prompt or Path(args.legacy_dir or args.script_file).stem or "motor")
-    with begin_run_logging(log_slug):
+    log_source = (
+        args.prompt
+        or (Path(args.long_music_dir).name if args.long_music_dir else "")
+        or Path(args.legacy_dir or args.script_file).stem
+        or "motor"
+    )
+    log_slug = args.slug or slugify(log_source)
+    with begin_run_logging(log_slug) as run_log:
+        setattr(args, "_run_log", run_log)
+        setattr(args, "_telemetry_context", _telemetry_context(args))
+        _record_telemetry(args, "run_started", stage=args.stage, status="started")
         try:
             result = run_pipeline(args)
-        except Exception:
+        except Exception as exc:
+            _record_telemetry(args, "run_failed", stage=args.stage, status="failed", error=exc)
             import traceback
             traceback.print_exc()
             raise
+        else:
+            cumulative = dict(getattr(args, "_telemetry_metrics", {}) or {})
+            cumulative["return_code"] = int(result)
+            _record_telemetry(
+                args,
+                "run_completed",
+                stage=args.stage,
+                status="success" if int(result) == 0 else "failed",
+                metrics=cumulative,
+            )
     completed = getattr(args, "_completed_project", None)
     if isinstance(completed, dict):
         mark_project_completed(**completed)

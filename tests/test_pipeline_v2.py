@@ -353,6 +353,8 @@ class TestVideomakerV2Unified(unittest.TestCase):
                 ARCHIVE_LOG_DIR=logs / "archive",
                 ARCHIVE_UNPACKED_DIR=logs / "archive" / "unpacked",
                 LEGACY_LOG_DIR=logs / "legacy",
+                TELEMETRY_DIR=logs / "telemetry",
+                LOCK_DIR=logs / ".locks",
                 ROTATION_STATE_FILE=logs / "rotation_state.json",
                 FLOW_EVENTS_FILE=logs / "flow_accounts.jsonl",
                 FLOW_LOG_FILE=logs / "flow_accounts.log",
@@ -395,6 +397,132 @@ class TestVideomakerV2Unified(unittest.TestCase):
                 )
                 state = json.loads((logs / "rotation_state.json").read_text(encoding="utf-8"))
                 self.assertEqual(len(state["completed_projects"]), 5)
+
+    def test_telemetry_and_incremental_legacy_log_migration(self):
+        """Regra 34: telemetria JSONL por execucao e migracao incremental da raiz."""
+        import json
+        from unittest import mock
+        import core.logging_manager as lm
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            logs = root / "logs"
+            with mock.patch.multiple(
+                lm,
+                LOG_DIR=logs,
+                PROJECT_LOG_DIR=logs / "projects",
+                ARCHIVE_LOG_DIR=logs / "archive",
+                ARCHIVE_UNPACKED_DIR=logs / "archive" / "unpacked",
+                LEGACY_LOG_DIR=logs / "legacy",
+                TELEMETRY_DIR=logs / "telemetry",
+                LOCK_DIR=logs / ".locks",
+                ROTATION_STATE_FILE=logs / "rotation_state.json",
+                FLOW_EVENTS_FILE=logs / "flow_accounts.jsonl",
+                FLOW_LOG_FILE=logs / "flow_accounts.log",
+            ):
+                first = root / "antigo.log"
+                first.write_text("primeiro\n", encoding="utf-8")
+                moved_first = lm.migrate_legacy_root_logs()
+                self.assertEqual([p.name for p in moved_first], ["antigo.log"])
+                self.assertFalse(first.exists())
+                self.assertTrue((logs / ".legacy_logs_migrated").exists())
+
+                # O marcador não impede coletar logs criados depois da primeira migração.
+                second = root / "novo.log"
+                second.write_text("segundo\n", encoding="utf-8")
+                moved_second = lm.migrate_legacy_root_logs()
+                self.assertEqual([p.name for p in moved_second], ["novo.log"])
+                self.assertEqual(
+                    (logs / "legacy" / "antigo.log").read_text(encoding="utf-8"),
+                    "primeiro\n",
+                )
+                self.assertEqual(
+                    (logs / "legacy" / "novo.log").read_text(encoding="utf-8"),
+                    "segundo\n",
+                )
+
+                session = lm.RunLogSession("projeto_teste", migrate_legacy=False)
+                run_id = session.run_id
+                session.start()
+                try:
+                    session.telemetry("run_started", stage="all", status="started", metrics={"scenes": 2})
+                    session.telemetry(
+                        "run_failed",
+                        stage="all",
+                        status="failed",
+                        metrics={"prompt": "não gravar", "prompt_chars": 7, "email": "user@example.com"},
+                        context={"token": "segredo", "url": "https://example.com/privado", "safe": "ok"},
+                        error=RuntimeError("falha user@example.com https://example.com/x C:\\Users\\pires\\secret.txt"),
+                    )
+                    lm.log_flow_event("test_event", "acc_2", stage="test")
+                    session.telemetry("run_completed", stage="all", status="success", metrics={"return_code": 0})
+                finally:
+                    session.close()
+
+                daily_files = list((logs / "telemetry").glob("telemetry_*.jsonl"))
+                self.assertEqual(len(daily_files), 1)
+                daily_rows = [json.loads(line) for line in daily_files[0].read_text(encoding="utf-8").splitlines()]
+                run_rows = [json.loads(line) for line in session.telemetry_path.read_text(encoding="utf-8").splitlines()]
+                self.assertEqual(daily_rows, run_rows)
+                self.assertEqual(
+                    [row["event"] for row in run_rows],
+                    ["run_started", "run_failed", "run_completed"],
+                )
+                self.assertTrue(all(row["schema"] == lm.TELEMETRY_SCHEMA for row in run_rows))
+                self.assertTrue(all(row["run_id"] == run_id for row in run_rows))
+                failed = run_rows[1]
+                self.assertNotIn("prompt", failed["metrics"])
+                self.assertNotIn("email", failed["metrics"])
+                self.assertEqual(failed["metrics"]["prompt_chars"], 7)
+                self.assertNotIn("token", failed["context"])
+                self.assertNotIn("url", failed["context"])
+                self.assertEqual(failed["context"]["safe"], "ok")
+                self.assertNotIn("user@example.com", failed["error"]["message"])
+                self.assertNotIn("https://", failed["error"]["message"])
+                self.assertNotIn("C:\\", failed["error"]["message"])
+                self.assertEqual(run_rows[-1]["metrics"]["return_code"], 0)
+
+                flow_rows = [json.loads(line) for line in (logs / "flow_accounts.jsonl").read_text(encoding="utf-8").splitlines()]
+                self.assertEqual(flow_rows[-1]["run_id"], run_id)
+                self.assertEqual(flow_rows[-1]["schema"], "VIDEOMAKER_FLOW_EVENT_V1")
+
+    def test_rotation_skips_active_run_directory(self):
+        """Nunca arquiva uma execucao com marcador ativo; arquiva somente depois do close."""
+        from unittest import mock
+        import core.logging_manager as lm
+
+        with tempfile.TemporaryDirectory() as td:
+            logs = Path(td) / "logs"
+            with mock.patch.multiple(
+                lm,
+                LOG_DIR=logs,
+                PROJECT_LOG_DIR=logs / "projects",
+                ARCHIVE_LOG_DIR=logs / "archive",
+                ARCHIVE_UNPACKED_DIR=logs / "archive" / "unpacked",
+                LEGACY_LOG_DIR=logs / "legacy",
+                TELEMETRY_DIR=logs / "telemetry",
+                LOCK_DIR=logs / ".locks",
+                ROTATION_STATE_FILE=logs / "rotation_state.json",
+                FLOW_EVENTS_FILE=logs / "flow_accounts.jsonl",
+                FLOW_LOG_FILE=logs / "flow_accounts.log",
+            ):
+                active = lm.RunLogSession("ativo", migrate_legacy=False)
+                try:
+                    for index in range(1, 5):
+                        slug = f"concluido_{index}"
+                        directory = logs / "projects" / slug
+                        directory.mkdir(parents=True)
+                        (directory / "pipeline.log").write_text("ok\n", encoding="utf-8")
+                        lm.mark_project_completed(slug)
+                    self.assertTrue(active.directory.exists())
+                    self.assertFalse((logs / "archive" / "ativo.zip").exists())
+                finally:
+                    active.close()
+
+                lm.rotate_project_logs()
+                self.assertFalse(active.directory.exists())
+                self.assertTrue((logs / "archive" / "ativo.zip").exists())
+                self.assertTrue((logs / "archive" / "unpacked" / "ativo").exists())
 
     def test_e2e_unified_render_whisper_dual_avatar_and_short(self):
         """Teste real ponta a ponta: TTS + Whisper QA + Dual-Avatar + Pop ASS + 16:9 + Short 9:16."""
@@ -556,6 +684,319 @@ class TestVideomakerV2Unified(unittest.TestCase):
         wins = select_3_short_windows(fake_clips)
         self.assertEqual(len(wins), 3)
         self.assertLess(wins[2]["end"], fake_clips[-2]["start"] + 0.5)
+
+    def test_musical_shorts_never_use_avatars(self):
+        """Regra global: videoclipes musicais geram Shorts verticais sem PiP/avatares."""
+        from pathlib import Path
+        from unittest import mock
+        from core import motion_shorts as ms
+
+        self.assertTrue(ms.is_musical_script({"title": "Frida e Luna — Videoclipe Musical"}))
+        self.assertTrue(ms.is_musical_script({"format": "musical"}))
+        self.assertFalse(ms.is_musical_script({"title": "Frida e Luna no parque"}))
+
+        with mock.patch.object(ms, "export_motion_short_9_16", return_value=Path("short.mp4")) as render:
+            result = ms.export_split_short_70_30(
+                Path("master.mp4"), [], Path("short.mp4"), 10.0, 40.0,
+                hook_badge="NATAL MÁGICO!", variant="hook", with_avatars=False,
+            )
+        self.assertEqual(result, Path("short.mp4"))
+        render.assert_called_once()
+        self.assertEqual(render.call_args.kwargs["window_override"], (10.0, 40.0))
+        self.assertEqual(render.call_args.kwargs["engine"], "motion_hud")
+
+        from core.youtube_publisher import build_short_pt_metadata
+        title, description, tags = build_short_pt_metadata(
+            {"title": "Frida e Luna no Natal — Videoclipe Musical", "thumb_hook": "O TRENÓ DO CORAÇÃO!"},
+            "01_hook",
+            main_video_url="https://youtu.be/xXtQQfhmQnM",
+        )
+        self.assertIn("Natal", title)
+        self.assertIn("Papai Noel", description)
+        self.assertIn("https://youtu.be/xXtQQfhmQnM", description)
+        self.assertIn("natal", tags)
+
+        space_title, space_desc, space_tags = build_short_pt_metadata(
+            {"title": "Luninha e Fridóca no Espaço V2: O Clube das Estrelas (VIDEOCLIPE)", "thumb_hook": "O CLUBE DAS ESTRELAS!"},
+            "01_hook",
+            main_video_url="https://youtu.be/DnaG4B8WXOw",
+        )
+        self.assertIn("Espaço", space_title)
+        self.assertNotIn("Natal", space_title)
+        self.assertIn("ClubeDasEstrelas", space_desc)
+        self.assertIn("espaco", space_tags)
+
+    def test_long_music_cycle_plan_loops_last_to_first(self):
+        """O ciclo longo inclui a virada último -> primeiro e preserva a emenda."""
+        from core.long_music_video import build_cycle_plan, effective_crossfade
+
+        plan = build_cycle_plan([4.0, 6.0], 1.0)
+        self.assertEqual(plan["crossfade"], 1.0)
+        self.assertEqual(plan["intro_duration"], 9.0)
+        self.assertEqual(plan["loop_duration"], 8.0)
+        self.assertEqual(plan["transition_specs"]["transition_0"], (0, 1, 1.0))
+        self.assertEqual(plan["transition_specs"]["transition_1"], (1, 0, 1.0))
+        self.assertEqual(plan["loop_order"][0], "loop_0")
+        self.assertEqual(plan["loop_order"][-1], "transition_1")
+        self.assertEqual(plan["body_specs"]["body_1"], (1, 1.0, 4.0))
+        self.assertEqual(effective_crossfade([1.0, 2.0], 5.0), 0.25)
+
+        single = build_cycle_plan([8.0], 1.0)
+        self.assertEqual(single["intro_duration"], 8.0)
+        self.assertEqual(single["loop_duration"], 7.0)
+        self.assertEqual(single["transition_specs"]["transition_0"], (0, 0, 1.0))
+
+    def test_long_music_collect_media_excludes_ctas_and_duplicates(self):
+        """CTAs e intermediários não entram no loop; cópias idênticas são deduplicadas."""
+        from core.long_music_video import collect_media
+
+        with tempfile.TemporaryDirectory(prefix="vm_long_media_") as td:
+            root = Path(td)
+            videos = root / "videos"
+            tracks = root / "musicas"
+            videos.mkdir(); tracks.mkdir()
+            (videos / "video_1.mp4").write_bytes(b"mesmo-video")
+            (videos / "video_1 (1).mp4").write_bytes(b"mesmo-video")
+            (videos / ".Natal Musical 3h.tmp.mp4").write_bytes(b"render-antigo")
+            (videos / "Natal Musical 3h.tmp.mp4").write_bytes(b"render-antigo")
+            silent = videos / "CTA-sem-som.mp4"
+            sounded = videos / "CTA-com-som.mp4"
+            silent.write_bytes(b"cta-silencioso")
+            sounded.write_bytes(b"cta-sonoro")
+            (tracks / "musica_1.m4a").write_bytes(b"musica")
+            (tracks / ".trilha.tmp.wav").write_bytes(b"intermediario")
+            extra_tracks = root / "musicas_extra"
+            extra_tracks.mkdir()
+            (extra_tracks / "musica_1_copia.m4a").write_bytes(b"musica")
+            (extra_tracks / "musica_2.m4a").write_bytes(b"outra-musica")
+            found_videos, found_tracks = collect_media(
+                videos, tracks, excluded_paths=[silent, sounded], extra_music_dirs=[extra_tracks]
+            )
+            self.assertEqual([p.name for p in found_videos], ["video_1.mp4"])
+            self.assertEqual([p.name for p in found_tracks], ["musica_1.m4a", "musica_2.m4a"])
+
+    def test_long_music_render_small_loop_with_audio(self):
+        """Renderiza um filme musical curto real, sem Avatar/TTS, com áudio e loop."""
+        import subprocess
+        from config import FFMPEG_EXE
+        from core.long_music_video import _probe_streams, render_long_music_video
+
+        with tempfile.TemporaryDirectory(prefix="vm_long_music_") as td:
+            root = Path(td)
+            videos = root / "videos"
+            tracks = root / "musicas"
+            output = root / "natal_longo.mp4"
+            videos.mkdir()
+            tracks.mkdir()
+            for index, color in enumerate(("red", "blue"), start=1):
+                subprocess.run([
+                    FFMPEG_EXE, "-y", "-v", "error", "-f", "lavfi",
+                    "-i", f"color=c={color}:s=320x180:r=30:d=2.0",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+                    str(videos / f"video_{index}.mp4"),
+                ], check=True)
+            for index, frequency in enumerate((440, 660), start=1):
+                subprocess.run([
+                    FFMPEG_EXE, "-y", "-v", "error", "-f", "lavfi",
+                    "-i", f"sine=frequency={frequency}:duration=2.0",
+                    "-c:a", "pcm_s16le", str(tracks / f"musica_{index}.wav"),
+                ], check=True)
+
+            result = render_long_music_video(
+                videos,
+                output,
+                music_dir=tracks,
+                target_hours=5.0 / 3600.0,
+                crossfade_seconds=0.5,
+                resolution="720",
+                allow_nvenc=False,
+                with_cta=False,
+            )
+            self.assertTrue(result["ok"])
+            self.assertTrue(output.exists() and output.stat().st_size > 10000)
+            self.assertEqual(result["work_dir"], "")
+            streams = _probe_streams(output)
+            self.assertTrue(streams["has_audio"])
+            self.assertEqual((streams["width"], streams["height"]), (1280, 720))
+            self.assertAlmostEqual(streams["duration"], 5.0, delta=0.75)
+
+    def test_long_music_cta_every_minute_and_final_audio(self):
+        """O filme musical repete CTA sem som a cada 60s e termina com CTA sonoro."""
+        import json
+        import subprocess
+        from unittest import mock
+        from config import FFMPEG_EXE
+        from core.cta_video_overlay import plan_long_music_ctas
+        import core.long_music_video as long_music
+        from core.long_music_video import _apply_long_music_ctas, _probe_streams
+
+        with tempfile.TemporaryDirectory(prefix="vm_long_cta_") as td:
+            root = Path(td)
+            silent = root / "like-sem-som.mp4"
+            sounded = root / "like-com-som.mp4"
+            base = root / "base.mp4"
+            for path, color, frequency in ((silent, "green", 440), (sounded, "lime", 660), (base, "blue", 330)):
+                duration = 6.0 if path != base else 5.0
+                size = "1280x720" if path == base else "320x180"
+                subprocess.run([
+                    FFMPEG_EXE, "-y", "-v", "error",
+                    "-f", "lavfi", "-i", f"color=c={color}:s={size}:r=30:d={duration}",
+                    "-f", "lavfi", "-i", f"sine=frequency={frequency}:duration={duration}",
+                    "-t", str(duration), "-c:v", "libx264", "-preset", "ultrafast",
+                    "-pix_fmt", "yuv420p", "-c:a", "aac", str(path),
+                ], check=True)
+
+            plan = plan_long_music_ctas(
+                650.0, root / "cta_plan", width=1280, height=720,
+                silent_ref=silent, sounded_ref=sounded,
+            )
+            starts = [event["timeline_start"] for event in plan["events"]]
+            self.assertEqual(starts[:2], [60.0, 120.0])
+            self.assertEqual(plan["events"][-1]["position"], "final")
+            self.assertAlmostEqual(plan["events"][-1]["timeline_start"], 640.0, places=2)
+            self.assertFalse(plan["audio_muted"])
+            self.assertTrue(Path(plan["audio_wav"]).exists())
+            payload = json.loads((root / "cta_plan" / "cta_plan.json").read_text(encoding="utf-8"))
+            self.assertEqual(payload["interval_seconds"], 60)
+            self.assertFalse(payload["audio_muted"])
+
+            short_plan = plan_long_music_ctas(
+                5.0, root / "cta_short", width=1280, height=720,
+                silent_ref=silent, sounded_ref=sounded,
+            )
+            output = root / "final_com_cta.mp4"
+            _apply_long_music_ctas(
+                base, short_plan, output, root / "cta_work",
+                width=1280, height=720, target_seconds=5.0, allow_nvenc=False,
+            )
+            streams = _probe_streams(output)
+            self.assertTrue(streams["has_audio"])
+            self.assertAlmostEqual(streams["duration"], 5.0, delta=0.75)
+
+            # Retomada: bloco válido não pode ser renderizado novamente.
+            chunk = root / "cta_work" / "cta_chunks" / "chunk_0000.mp4"
+            chunk_mtime = chunk.stat().st_mtime_ns
+            with mock.patch.object(long_music, "_encode_video", side_effect=AssertionError("bloco válido foi refeito")):
+                _apply_long_music_ctas(
+                    base, short_plan, output, root / "cta_work",
+                    width=1280, height=720, target_seconds=5.0, allow_nvenc=False,
+                    reuse_complete_chunks=True,
+                )
+            self.assertEqual(chunk.stat().st_mtime_ns, chunk_mtime)
+
+            # Bloco inválido é arquivado antes de ser reconstruído.
+            chunk.write_bytes(b"bloco-incompleto")
+            with mock.patch.object(long_music, "_encode_video", wraps=long_music._encode_video) as encode:
+                _apply_long_music_ctas(
+                    base, short_plan, output, root / "cta_work",
+                    width=1280, height=720, target_seconds=5.0, allow_nvenc=False,
+                    reuse_complete_chunks=True,
+                )
+            self.assertEqual(encode.call_count, 1)
+            archived = list((root / "cta_work" / "cta_chunks" / "_archive").glob("chunk_0000.incomplete_*.mp4"))
+            self.assertEqual(len(archived), 1)
+            self.assertEqual(archived[0].read_bytes(), b"bloco-incompleto")
+            self.assertTrue(_probe_streams(chunk)["has_audio"])
+
+    def test_musical_layout_rule_intro_outro_and_alpha_ctas(self):
+        """Regra 38: musical exige intro + despedida reais e CTA alpha a cada 60s."""
+        from core.musical_layout import (
+            MUSICAL_CTA_INTERVAL_SECONDS,
+            MusicalLayoutError,
+            assert_musical_plan,
+            is_raw_cta_reference,
+            musical_cta_targets,
+            validate_musical_plan,
+            validate_timeline_inputs,
+        )
+
+        self.assertEqual(MUSICAL_CTA_INTERVAL_SECONDS, 60)
+        # A despedida entra depois da musica: o CTA final fecha a musica, nao o filme.
+        self.assertEqual(musical_cta_targets(196.535, music_end=189.705), [60.0, 120.0])
+        self.assertEqual(musical_cta_targets(196.535), [60.0, 120.0, 180.0])
+
+        plan = {
+            "intro": {"path": "AGENTS.md", "duration": 7.9},
+            "body": {"duration": 182.805, "end": 189.705},
+            "outro": {"path": "CONTRATO_MOTOR_V2.md", "duration": 7.83},
+            "overlay_mode": "alpha_overlay",
+            "final_cta_anchor": "music_end",
+            "events": [
+                {"position": "middle", "timeline_start": 60.0, "duration": 4.5,
+                 "path": str(Path(self._tmp_root()) / "a.mov"), "mode": "alpha_overlay"},
+                {"position": "middle", "timeline_start": 120.0, "duration": 4.5,
+                 "path": str(Path(self._tmp_root()) / "b.mov"), "mode": "alpha_overlay"},
+                {"position": "final", "timeline_start": 179.705, "duration": 10.0,
+                 "path": str(Path(self._tmp_root()) / "c.mov"), "mode": "alpha_overlay"},
+            ],
+        }
+        self.assertEqual(validate_musical_plan(plan, total_duration=196.535), [])
+        assert_musical_plan(plan, total_duration=196.535)
+
+        # Sem video de apresentacao e sem despedida real: reprova.
+        broken = dict(plan, intro={}, outro={"path": "reels/like-com-som.mp4", "duration": 10.0})
+        errors = validate_musical_plan(broken, total_duration=196.535)
+        self.assertTrue(any("apresentacao" in e for e in errors))
+        self.assertTrue(any("despedida" in e for e in errors))
+
+        # CTA verde cru nunca entra na timeline.
+        self.assertTrue(is_raw_cta_reference("assets/reference/overlays/like-sem-som.mp4"))
+        self.assertTrue(validate_timeline_inputs(["assets/reference/overlays/like-com-som.mp4"]))
+        self.assertEqual(validate_timeline_inputs(["intro_720.mp4", "body_01.mp4"]), [])
+
+        # Overlay sem canal alpha (mp4) tambem reprova.
+        baked = dict(plan, events=[dict(e, path="cta.mp4") for e in plan["events"]])
+        self.assertTrue(validate_musical_plan(baked, total_duration=196.535))
+        with self.assertRaises(MusicalLayoutError):
+            assert_musical_plan(baked, total_duration=196.535)
+
+    @staticmethod
+    def _tmp_root() -> str:
+        return tempfile.gettempdir()
+
+    def test_long_music_pipeline_dispatch_is_isolated(self):
+        """O modo longo é acionado antes de roteiro/TTS/Flow e rejeita flags conflitantes."""
+        import argparse
+        from unittest import mock
+        import pipeline_v2 as pipeline
+
+        args = argparse.Namespace(
+            long_music_dir=str(Path(tempfile.gettempdir()) / "videos_natal"),
+            long_music_tracks_dir="",
+            long_music_output=str(Path(tempfile.gettempdir()) / "natal_longo.mp4"),
+            long_music_target_hours=2.5,
+            long_music_crossfade=1.0,
+            long_music_resolution="720",
+            long_music_keep_work=False,
+            disable_nvenc=True,
+            force=False,
+            slug="natal",
+            prompt="",
+            script_file="",
+            legacy_dir="",
+            batch_scan="",
+            stage="all",
+        )
+        result = {
+            "videos": 2,
+            "tracks": 3,
+            "target_hours": 2.5,
+            "duration": 9000.0,
+            "crossfade": 1.0,
+            "bytes": 123456,
+            "elapsed_s": 10.0,
+        }
+        with mock.patch("core.long_music_video.render_long_music_video", return_value=result) as render:
+            self.assertEqual(pipeline.run_pipeline(args), 0)
+        render.assert_called_once()
+        self.assertEqual(args._completed_project["slug"], "natal")
+        self.assertEqual(render.call_args.kwargs["target_hours"], 2.5)
+        self.assertEqual(render.call_args.kwargs["resolution"], "720")
+        self.assertFalse(render.call_args.kwargs["allow_nvenc"])
+
+        args.prompt = "não combinar com o modo episódico"
+        with self.assertRaises(ValueError):
+            pipeline.run_pipeline(args)
 
     def test_voice_lock_story_props_at_mentions_and_veo_selection(self):
         from core.flow_continuity import _inject_at_character_mentions

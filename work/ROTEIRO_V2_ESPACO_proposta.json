@@ -1,0 +1,62 @@
+{
+  "projeto": "frida-luna-astronautas-v2",
+  "slug": "espaco-v2-o-clube-das-estrelas",
+  "titulo": "Luninha e Fridóca no Espaço V2: O Clube das Estrelas!",
+  "base": "Continuação de 'Luninha e Fridóca no Espaço Sideral' (mLO4Ok5ahYU, 477 views, 4:05, projeto copiado em E:\\videos\\frida-luna-astronautas). O V1 termina com o pouso, capacetes tirados, olhando a Terra.",
+  "premissa_v2": "No dia depois do pouso, um biscoito-estrela trazido da nave começa a brilhar e solta um convite: as duas foram escolhidas para entrar no CLUBE DAS ESTRELAS! Mas tem um pegadinha — para entrar, elas têm que passar por 3 'provas' espaciais bem engraçadas (e um alien careta de fiscal). É uma missão pra rir, aprender e fazer o maior gancho: 'será que elas vão conseguir?'",
+  "gancho": "A cada cena, uma pergunta/gancho prende oixel: 'O que será que aconteceu?' / 'Você sabia que...?' / 'Espera, elas vão conseguir?' — e a narração responde com humor na cena seguinte.",
+  "material_existente_reaproveitado": {
+    "videos_8s": [
+      "apresenta_o_do_canal_scene.mp4 (abertura)",
+      "a_decolagem_das_astronautas_scene.mp4 (decolagem)",
+      "Dogs_floating_in_spaceship_89b6f3d5.mp4 / _c18da727 / _d94917af (flutuações)"
+    ],
+    "imagens_novas_que_entram": [
+      "Dogs_meeting_alien_in_space_918b89fe.jpg", "Bulldog_and_dachshund_hugging_alien_cd6093a7.jpg",
+      "Dogs_and_alien_peeking_meteor_b5670506.jpg", "Dogs_approaching_glowing_alien_p._36c655eb.jpg",
+      "Dogs_playing_tag_on_alien_da57be21.jpg", "Dogs_exploring_glowing_alien_planet_4634c82b.jpg",
+      "Dogs_launching_in_rocket_8c976a8b.jpg", "Two_dogs_looking_at_Earth_43b4ef52.jpg",
+      "Dogs_on_lunar_surface_*.jpg", "Dogs_exploring_Martian_landscape_4c39a606.jpg",
+      "Dogs_walking_on_Mars_bb328a86.jpg", "Dogs_landing_on_Mars_5ae86346.jpg"
+    ]
+  },
+  "regras_aplicadas": [
+    "20 cenas NOVAS = 20 vídeos Veo 3.1 Lite de 8s (máx 1 geração/cena, 5 por conta × 4 contas) — reaproveita os 4 vídeos 8s existentes onde der",
+    "Narração Puck (1.10) engraçada com interjeições e pontuação de piada, SEM hahaha escrito",
+    "Vozes travadas: narrador Puck, Frida Sulafat (1.05), Luna Leda (1.12) — Chirp 3 HD",
+    "Gancho infantil: pergunta no início de cada bloco + resposta engraçada",
+    "Zona segura 300px nos Shorts; SFX cartoon sincronizado; BGM original espacial",
+    "Continuidade visual: trajes de astronauta brancos do V1, @Frida caramelo, @Luna chocolate",
+    "Personagens secundários com voz livre (Fenrir/Puck), nunca substituem as 3 fixas"
+  ],
+  "personagens_secundarios": [
+    {"name": "Fiscal_Alien", "description": "Alien azul redondo com olhos grandes e careta engraçada, fiscal do Clube das Estrelas"},
+    {"name": "Estrela_Piscadeira", "description": "Estrelinha amarela com olhinhos que pisca e dá as dicas"}
+  ],
+  "story_props": [
+    {"name": "Biscoito_Estrelado", "description": "Biscoito dourado em forma de estrela com brilho próprio, trazido do espaço no V1"},
+    {"name": "Nave_Amarelinha", "description": "Nave espacial amarela com botões coloridos do V1"}
+  ],
+  "cenas": [
+    {"n": 1, "speaker": "narrador", "text": "Oi, gente! Peraí... vocês lembram da viagem espacial da Luninha e da Fridóca? Pois é... tem uma novidade grudada na sola da nave! Olha só...", "visual": "As duas, com trajes de astronauta, descobrem um biscoito-estrela brilhando no gramado ao lado da nave amarela [reaproveitar imagem pouso + Nova estrela]."},
+    {"n": 2, "speaker": "narrador", "text": "O biscoito brilhou uma, duas, três vezes... e soltou uma estrelinha falante! Ela disse: 'Vocês duas tão convidadas pro Clube das Estrelas!' Você aceitaria?", "visual": "A Estrela Piscadeira salta do biscoito e pisca, com olhinhos e sorriso [imagem nova alien/estrela]."},
+    {"n": 3, "speaker": "luna", "text": "Ui, ui, ui! Clube das estrelas?! Eu quero, eu quero! Fridóca, olha... ela tá pulando dentro do meu capacete! O que será que a gente vai fazer lá?", "visual": "Luna empolgada, estrelinha quicando dentro do capacete dela."},
+    {"n": 4, "speaker": "narrador", "text": "Mas tinha um detalhezinho... um alien careta apareceu com uma prancheta! 'Pra entrar, vocês passam por três provas!' A primeira: pegar um biscoito voando sem usar as patinhas!", "visual": "Fiscal Alien azul com prancheta aparece do lado da nave fazendo careta [Dogs_meeting_alien_in_space]."},
+    {"n": 5, "speaker": "frida", "text": "Sem patinhas? Então eu uso... o rabo! Olha só, ó: eu sou um leme ambulante! Pega essa, Luninha!", "visual": "Frida gira no ar e apanha biscoito com o rabo [reaproveitar Dogs_catching_floating_cookies]."},
+    {"n": 6, "speaker": "narrador", "text": "A Luninha tentou com a orelha... e — puf! — o biscoito escapou e grudou no nariz do alien! Ele ficou com cara de 'hmm, deu certo?' Qual foi o seu lance favorito até agora?", "visual": "Biscoito gruda no nariz do alien, que faz careta; Frida e Luna olham rindo [Dogs_and_alien_peeking_meteor]."},
+    {"n": 7, "speaker": "narrador", "text": "Segunda prova: dançar no espaço sem perder o equilíbrio! A Luninha girou que nem pião... e a Fridóca tentou imitar e deu uma trombada carinhosa! Adivinha quem ganhou?", "visual": "As duas giram abraçadas com rastro de luz [reaproveitar dança_com_as_estrelas + Dogs_playing_tag_on_alien]."},
+    {"n": 8, "speaker": "luna", "text": "Eu ganhei, eu ganhei! Olha o meu giro de salsicha! Ninguém para essa bailarina, não, viu? Acompanha comigo, vai!", "visual": "Luna gira flutuando, correntinhas brilhando; alien tenta imitar e erra."},
+    {"n": 9, "speaker": "narrador", "text": "Terceira prova, a mais difícil: encontrar a Terra lá de cima! As duas colaram o focinho na janela... e olha só o que elas viram...", "visual": "As duas olham pela janela da nave, Terra azul brilhando [Two_dogs_looking_at_Earth]."},
+    {"n": 10, "speaker": "frida", "text": "Tá vendo aquele pontinho azul? É a nossa casa! É de lá que veio o nosso biscoito... e é pra lá que a gente vai voltar, tá? Tô com saudade do meu travesseiro!", "visual": "Frida com olhar carinhoso pela janela, Luna ao lado."},
+    {"n": 11, "speaker": "narrador", "text": "O alien bateu palmas! 'Vocês passaram!' E abriu uma portinha escondida na nave... cheia de estrelas de verdade! O que será que tinha dentro?", "visual": "Alien abre portinha secreta; luz dourada jorra [Dogs_exploring_glowing_alien_planet]."},
+    {"n": 12, "speaker": "luna", "text": "Tem um planetinha lá dentro! Olha, Fridóca, ele é todo verde e brilhante! Será que tem biscoito nesse planeta? Eu aposto que tem!", "visual": "As duas espiam um planeta verde luminoso dentro da portinha [Glowing_green_puppy_in_space]."},
+    {"n": 13, "speaker": "narrador", "text": "Elas entraram no planetinha... e adivinha quem tava lá? Um cachorrinho verde super fofo pulando de alegria! Ele veio dar um oi pra astronautas!", "visual": "Dogs_meeting_green_puppy_in_..., cachorrinho verde fofo."},
+    {"n": 14, "speaker": "frida", "text": "Olha só você, pequenino... veio do mesmo lugar que a nossa estrelinha? Então é oficial: você é nosso novo amigo do clube! Peraí, ele quer brincar de pega-pega!", "visual": "Frida e o cachorrinho verde brincam circularmente no planeta."},
+    {"n": 15, "speaker": "narrador", "text": "O alien careta entrou na brincadeira... e a coisa virou uma roda gigante de risada no espaço! Olha só o tamanho da careta que ele fez!", "visual": "Todos giram juntos planeta, cachorrinho verde e alien careta."},
+    {"n": 16, "speaker": "narrador", "text": "De repente... o biscoito-estrela começou a brilhar de novo! Era hora de voltar! Será que elas vão encontrar o caminho de volta pra casa?", "visual": "Biscoito brilha forte dentro da nave; as duas olham curiosas."},
+    {"n": 17, "speaker": "luna", "text": "Eu sei, eu sei! É só seguir as estrelinhas! Vem, Fridóca, pega a minha mão... digo, a minha patinha! Vamos voltar pra nossa caminha!", "visual": "Luna segura a patinha da Frida; rastro de estrelinhas aponta o caminho."},
+    {"n": 18, "speaker": "narrador", "text": "O foguete desceu devagarzinho, pousou na graminha... e as duas saíram com o maior sorriso! Tinham ganho não só um clube... mas um amigo novo!", "visual": "Nave pousa no gramado, portas abrem, as duas descem sorrindo [reaproveitar pouso_com_sucesso_scene]."},
+    {"n": 19, "speaker": "frida", "text": "Olha, Luninha... o cachorrinho verde ficou na janela da nave acenando! Tchau, amigo! Volta pra brincar com a gente outra vez, tá?", "visual": "Cachorrinho verde acena da janela da nave; Frida e Luna acenam de volta."},
+    {"n": 20, "speaker": "narrador", "text": "E aí, amiguinhos... vocês QuEREM que a gente volte pro Clube das Estrelas? Deixa um coração e se inscreve, que a próxima aventura vai ser MUITO mais maluca! Até lá!", "visual": "Frida e Luna olham pra câmera sorrindo, estrelinha pisca ao longe; CTA na tela."}
+  ]
+}

@@ -186,6 +186,135 @@ def generate_viral_pt_thumbnail(
     return out_jpg
 
 
+def resolve_locale_credentials(locale: str, scripts_dir: Path | None = None) -> tuple[Path, Path]:
+    """Localiza client_secret e youtube_token de um canal por idioma (pt/en/es)."""
+    loc = locale.lower().strip()
+    search_dirs = [Path(scripts_dir)] if scripts_dir else [DEFAULT_CREDENTIALS_DIR, YOUTUBE_SCRIPTS_DIR]
+    for base in search_dirs:
+        for cs_name, tk_name in (
+            (f"client_secret_{loc}.json", f"youtube_token_{loc}.json"),
+            ("client_secret.json", "youtube_token.json"),
+        ):
+            cs = base / cs_name
+            tk = base / tk_name
+            if cs.is_file() and tk.is_file():
+                return cs, tk
+    raise FileNotFoundError(f"Credenciais YouTube {loc} nao encontradas em {[str(d) for d in search_dirs]}")
+
+
+def _make_simple_thumbnail(hero_image: Path, out_jpg: Path, title: str) -> Path | None:
+    if not hero_image.is_file():
+        return None
+    out_jpg.parent.mkdir(parents=True, exist_ok=True)
+    im = Image.open(hero_image).convert("RGB")
+    w, h = im.size
+    box = (int(w * 0.05), int(h * 0.04), int(w * 0.96), int(h * 0.94))
+    im = im.crop(box)
+    im = ImageOps.fit(im, (THUMB_WIDTH, THUMB_HEIGHT), method=Image.Resampling.LANCZOS)
+    im = ImageEnhance.Color(im).enhance(1.2)
+    im = ImageEnhance.Contrast(im).enhance(1.15)
+    draw = ImageDraw.Draw(im)
+    font = _load_font(56, title)
+    txt = " ".join(title.split()[:6]).upper()
+    cx, cy = THUMB_WIDTH // 2, int(THUMB_HEIGHT * 0.86)
+    for dx in range(-5, 6, 2):
+        for dy in range(-5, 6, 2):
+            draw.text((cx + dx, cy + dy), txt, font=font, fill=(0, 0, 0), anchor="mm")
+    draw.text((cx, cy), txt, font=font, fill=(255, 230, 80), anchor="mm")
+    im.save(out_jpg, format="JPEG", quality=92)
+    return out_jpg
+
+
+def publish_episode_youtube_locale(
+    locale: str,
+    proj_dir: Path,
+    script_data: dict[str, Any],
+    video_mp4: Path,
+    srt_path: Path | None = None,
+    hero_image: Path | None = None,
+    privacy: str = "public",
+    scripts_dir: Path | None = None,
+    title_override: str = "",
+    description_override: str = "",
+) -> dict[str, Any]:
+    """Publica o video em um canal YouTube por idioma (pt/en/es), todo publico."""
+    from google.auth.transport.requests import Request
+    from google.oauth2.credentials import Credentials
+    from google_auth_oauthlib.flow import InstalledAppFlow
+    from googleapiclient.discovery import build
+    from googleapiclient.http import MediaFileUpload
+
+    if not video_mp4.is_file():
+        raise FileNotFoundError(f"Video MP4 nao encontrado: {video_mp4}")
+
+    loc = locale.lower().strip()
+    lang_map = {"pt": ("pt-BR", "pt-BR"), "en": ("en-US", "en"), "es": ("es-ES", "es")}
+    audio_lang, default_lang = lang_map.get(loc, ("en-US", "en"))
+    cat_map = {"pt": "24", "en": "10", "es": "10"}
+
+    cs_path, tk_path = resolve_locale_credentials(loc, scripts_dir)
+    creds = Credentials.from_authorized_user_file(str(tk_path), SCOPES)
+    if not creds or not creds.valid:
+        if creds and creds.expired and creds.refresh_token:
+            creds.refresh(Request())
+            tk_path.write_text(creds.to_json(), encoding="utf-8")
+        else:
+            flow = InstalledAppFlow.from_client_secrets_file(str(cs_path), SCOPES)
+            creds = flow.run_local_server(port=0)
+            tk_path.write_text(creds.to_json(), encoding="utf-8")
+
+    service = build("youtube", "v3", credentials=creds)
+
+    title = (title_override or "").strip() or str(script_data.get("title") or "Christmas with Family")
+    description = (description_override or "").strip() or str(script_data.get("description") or "")
+    tags = list(script_data.get("tags") or [])
+    tags = [str(t).strip() for t in tags if str(t).strip()][:25]
+
+    thumbs_dir = proj_dir / "output" / "thumbs"
+    if hero_image is None or not hero_image.is_file():
+        hero_image = proj_dir / "assets" / "images" / "sc_01_p1.jpg"
+    viral_thumb = thumbs_dir / f"thumb_viral_{loc}.jpg"
+    thumb_result = None
+    if hero_image.is_file():
+        made = _make_simple_thumbnail(hero_image, viral_thumb, title)
+        if made is not None:
+            thumb_result = made
+
+    body = {
+        "snippet": {
+            "title": title[:100],
+            "description": description[:5000],
+            "tags": tags,
+            "categoryId": cat_map.get(loc, "24"),
+            "defaultLanguage": default_lang,
+            "defaultAudioLanguage": audio_lang,
+        },
+        "status": {
+            "privacyStatus": privacy,
+            "selfDeclaredMadeForKids": False,
+        },
+    }
+
+    media = MediaFileUpload(str(video_mp4), mimetype="video/mp4", resumable=True)
+    request = service.videos().insert(part="snippet,status", body=body, media_body=media)
+    response = None
+    while response is None:
+        status, response = request.next_chunk()
+        if status:
+            print(f"[{loc}] upload {int(status.progress() * 100)}%", flush=True)
+
+    video_id = response["id"]
+    url = f"https://youtu.be/{video_id}"
+
+    if thumb_result is not None and thumb_result.is_file():
+        try:
+            service.thumbnails().set(videoId=video_id, media_body=MediaFileUpload(str(thumb_result))).execute()
+        except Exception as exc:
+            print(f"[{loc}] thumbnail aviso: {exc}", flush=True)
+
+    return {"locale": loc, "video_id": video_id, "url": url, "title": title}
+
+
 def publish_episode_youtube_pt(
     proj_dir: Path,
     script_data: dict[str, Any],

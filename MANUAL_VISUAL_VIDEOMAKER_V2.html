@@ -541,7 +541,7 @@ C:\Docling\venv\Scripts\python.exe E:\videos\videomaker_v2\pipeline_v2.py --save
   <section class="comic-panel" style="background: #ecfdf5;">
     <div class="panel-header">
       <span class="chapter-star" style="background:#22c55e;">4</span>
-      <h2>Capítulo 4: Os 6 Modos de Produção (Copiar e Colar!)</h2>
+      <h2>Capítulo 4: Os 7 Modos de Produção (Copiar e Colar!)</h2>
     </div>
     <div class="grid-2">
       <div class="story-card" style="background:#fefce8;">
@@ -578,6 +578,12 @@ C:\Docling\venv\Scripts\python.exe E:\videos\videomaker_v2\pipeline_v2.py --save
         <h3><span>🚀 6. Publicar no YouTube PT-BR</span> <span class="sticker st-red">Só Após Ver Frames</span></h3>
         <p style="margin:0; font-weight:700;">Publica o vídeo principal e os 3 Shorts linkados (sempre <code>selfDeclaredMadeForKids=False</code>).</p>
         <div class="cmd-box"><button class="copy-btn" onclick="copyCmd(this)">📋 Copiar</button>C:\Docling\venv\Scripts\python.exe E:\videos\videomaker_v2\pipeline_v2.py --slug MEU_SLUG --stage publish --publish-pt --publish-shorts-pt --publish-privacy public</div>
+      </div>
+
+      <div class="story-card" style="background:#ecfeff;">
+        <h3><span>🎄 7. Filme Musical Longo (2+ Horas)</span> <span class="sticker st-blue">Sem Avatar</span></h3>
+        <p style="margin:0; font-weight:700;">Mixa vídeos e músicas em loop, com crossfade suave inclusive do último para o primeiro. CTA sem som a cada 5 minutos e CTA final com som. Sem narração, Flow, Veo, Avatar, legenda ou Shorts.</p>
+        <div class="cmd-box"><button class="copy-btn" onclick="copyCmd(this)">📋 Copiar</button>C:\Docling\venv\Scripts\python.exe E:\videos\videomaker_v2\pipeline_v2.py --long-music-dir "E:\videos\natal\videos" --long-music-tracks-dir "E:\videos\natal\musicas" --long-music-output "E:\videos\natal\natal_2h30.mp4" --long-music-target-hours 2.5 --long-music-crossfade 1.0 --long-music-resolution 1080</div>
       </div>
     </div>
   </section>
@@ -648,6 +654,22 @@ C:\Docling\venv\Scripts\python.exe E:\videos\videomaker_v2\pipeline_v2.py --save
           <div class="flag-chip"><code>--vision-audit</code> Checa imagens c/ IA</div>
           <div class="flag-chip"><code>--skip-images</code> / <code>--skip-short</code> / <code>--skip-thumbs</code></div>
           <div class="flag-chip"><code>--skip-whisper-qa</code> / <code>--skip-prosody-gate</code></div>
+        </div>
+      </div>
+
+      <div class="story-card">
+        <h3>🎄 Filme Musical Longo</h3>
+        <div class="flag-grid">
+          <div class="flag-chip"><code>--long-music-dir</code> Pasta dos vídeos</div>
+          <div class="flag-chip"><code>--long-music-tracks-dir</code> Pasta das músicas</div>
+          <div class="flag-chip"><code>--long-music-tracks-dir-extra</code> Músicas extras depois</div>
+          <div class="flag-chip"><code>--long-music-output</code> MP4 final</div>
+          <div class="flag-chip"><code>--long-music-cta-silent</code> CTA sem som</div>
+          <div class="flag-chip"><code>--long-music-cta-sounded</code> CTA final com som</div>
+          <div class="flag-chip"><code>--long-music-target-hours 2.5</code> Duração-alvo</div>
+          <div class="flag-chip"><code>--long-music-crossfade 1.0</code> Dissolve suave</div>
+          <div class="flag-chip"><code>--long-music-resolution</code> <code>1080</code> | <code>720</code></div>
+          <div class="flag-chip"><code>--long-music-keep-work</code> Guarda intermediários</div>
         </div>
       </div>
 
@@ -799,6 +821,7 @@ C:\Docling\venv\Scripts\python.exe E:\videos\videomaker_v2\pipeline_v2.py --save
         <ul class="rule-list">
           <li>Avatores no topo do palco (cy 145, card 250) + badges em y 250 — todos acima de y 276.</li>
           <li>Legendas ficam no <b>filme de cima</b> (70%), nunca no rodapé.</li>
+          <li><b>Videoclipes musicais:</b> o Short usa o crop vertical do próprio filme, <b>sem avatares/PiP</b> (Regra 11).</li>
           <li>O guard barra qualquer mudança que devolva a zona segura para 260 px.</li>
         </ul>
       </div>

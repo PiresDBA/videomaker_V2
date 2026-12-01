@@ -1,0 +1,50 @@
+{
+  "projeto": "frida-luna-astronautas-v2",
+  "titulo": "Luninha e Fridóca no Espaço V2: O Clube das Estrelas (VIDEOCLIPE)",
+  "formato": "videoclipe musical — SEM narrador; música cantada do início ao fim + falas curtas da Frida/Luna por cima",
+  "musica": {
+    "arquivo": "projects/frida-luna-astronautas-v2/public/assets/music/musica_clube_estrelas.mp4",
+    "duracao_s": 182.5,
+    "bpm": 126,
+    "lufs": -11.6,
+    "aviso": "pico 0.2 dBTP (11 samples clipados) — normalizar para -14 LUFS / -1.5 dBTP na mixagem final",
+    "secoes_earshot": [
+      {"t": "0:00-0:07", "tipo": "intro ukulele/caixinha de música"},
+      {"t": "0:07-0:45", "tipo": "verso 1 — decolagem, orelhas voando, espaço brilhante"},
+      {"t": "0:45-1:10", "tipo": "REFRÃO — Vem com a gente, vem brincar no espaço..."},
+      {"t": "1:10-1:40", "tipo": "verso 2 — gravidade zero, biscoito voador, cauda leme"},
+      {"t": "1:40-2:10", "tipo": "REFRÃO de novo"},
+      {"t": "2:10-2:35", "tipo": "ponte mais calminha — Terra azul da janela"},
+      {"t": "2:35-3:00", "tipo": "REFRÃO final + 2:57-3:00 instrumental"},
+      {"t": "3:00-3:02", "tipo": "silêncio digital (final)"}
+    ],
+    "letra_refrao": "Vem com a gente, vem brincar no espaço, gira no ar, bate palma, vai! Clube das Estrelas, a festa vai começar!"
+  },
+  "regra_falas": "Falas curtas (2-4s) da Frida/Luna coladas em cima da música, com sidechain/ducking para a voz aparecer sem abafar o refrão. NUNCA escrever risada (hahaha) — alegria é o som da voz. Vozes: Frida=Sulafat (1.05), Luna=Leda (1.12). Sem narrador.",
+  "reaproveitamento": {
+    "videos_8s_existentes": ["apresenta_o_do_canal_scene.mp4", "a_decolagem_das_astronautas_scene.mp4", "Dogs_floating_in_spaceship_89b6f3d5.mp4", "Dogs_floating_in_spaceship_c18da727.mp4", "Dogs_floating_in_spaceship_d94917af.mp4"],
+    "imagens_novas": ["frida_luna_astronautas.jpg", "Dogs_launching_in_rocket_8c976a8b.jpg", "Two_dogs_flying_rocket_6fa3987b.jpg", "Dogs_floating_in_zero_gravity_15dac9d2.jpg", "Dogs_catching_floating_cookies_5c224ca0.jpg", "Two_dogs_looking_at_Earth_43b4ef52.jpg", "Dogs_meeting_alien_in_space_918b89fe.jpg", "Dogs_and_alien_peeking_meteor_b5670506.jpg", "Dogs_exploring_glowing_alien_planet_4634c82b.jpg", "Dogs_on_lunar_surface_*.jpg", "Dogs_walking_on_Mars_bb328a86.jpg"]
+  },
+  "cenas": [
+    {"n": 1, "t": "0:00-0:09", "speaker": null, "visual": "INTRO: trajes brancos, capacetes, as duas acenam no gramado antes da decolagem [frida_luna_astronautas.jpg]", "musica": "intro ukulele + caixinha"},
+    {"n": 2, "t": "0:09-0:18", "speaker": "luna", "fala": "Olha só, Fridóca! O foguete tá chamando a gente!", "visual": "Corrida até a nave amarela, orelhas da Luna voando [Dogs_approaching_space_rocket]", "musica": "verso 1 começa"},
+    {"n": 3, "t": "0:18-0:27", "speaker": null, "visual": "Decolagem: a nave sobe deixando rastro colorido [a_decolagem_das_astronautas_scene.mp4 / Dogs_launching_in_rocket]", "musica": "verso 1 — 'foguete já vai decolar com alegria'"},
+    {"n": 4, "t": "0:27-0:36", "speaker": "frida", "fala": "Segura o capacete, Luninha! Olha como o espaço brilha!", "visual": "As duas colam o focinho na janela, estrelas piscando [Dogs_looking_out_spaceship_window]", "musica": "verso 1 — 'espaço é lindo todo brilhante'"},
+    {"n": 5, "t": "0:36-0:45", "speaker": null, "visual": "As duas flutuam de ponta-cabeça, patinhas esticadas [Dogs_floating_in_spaceship_*.mp4]", "musica": "verso 1 — 'orelhas voam de tanta euforia'"},
+    {"n": 6, "t": "0:45-0:57", "speaker": null, "visual": "REFRÃO: as duas giram abraçadas no meio da cabine, luz rosa/dourado [dança_com_as_estrelas]", "musica": "refrão — 'Vem com a gente, vem brincar no espaço'"},
+    {"n": 7, "t": "0:57-1:07", "speaker": "luna", "fala": "Gira, gira, gira! Tô bailarina espacial, viu?", "visual": "Luna gira como pião, correntinhas brilhando; Frida tenta imitar [Dogs_playing_tag_on_alien]", "musica": "refrão continua"},
+    {"n": 8, "t": "1:07-1:17", "speaker": null, "visual": "Biscoitos-ossos flutuam pela cabine [Dogs_catching_floating_cookies]", "musica": "verso 2 — 'flutuando alto na gravidade zero'"},
+    {"n": 9, "t": "1:17-1:27", "speaker": "frida", "fala": "Pega um pra mim! Eu uso o rabo como leme, olha só!", "visual": "Frida usa o rabo e cambalhota apanhando 3 biscoitos [Two_dogs_catching_floating_biscuits]", "musica": "verso 2 — 'minha cauda é um leme pra me guiar'"},
+    {"n": 10, "t": "1:27-1:38", "speaker": "luna", "fala": "Nhaque! Peguei! Comer no espaço é a maior festa!", "visual": "Luna captura biscoito no ar com a boca [Dogs_eating_cookies_in_space]", "musica": "verso 2 — 'um biscoito voador é tudo o que eu quero'"},
+    {"n": 11, "t": "1:38-1:50", "speaker": null, "visual": "As duas navegam pela cabine flutuando, pelo universo [Dogs_navigating_spaceship_in_galaxy]", "musica": "verso 2 — 'pelo universo todo eu vou navegar'"},
+    {"n": 12, "t": "1:50-2:00", "speaker": null, "visual": "REFRÃO 2: as duas cantam junto com a música, batendo palmas [Dogs_resting_in_spaceship_cabin]", "musica": "refrão de novo, mais energia"},
+    {"n": 13, "t": "2:00-2:10", "speaker": "frida", "fala": "Olha... tem um pontinho azul ali na janela. É a nossa casa!", "visual": "As duas olham a Terra pela janela [Two_dogs_looking_at_Earth]", "musica": "refrão — ponte chegando"},
+    {"n": 14, "t": "2:10-2:20", "speaker": null, "visual": "PONTE: Terra azul brilhando, luz suave na cabine [Two_dogs_looking_at_Earth]", "musica": "ponte calminha — 'olha só a Terra brilhando lá no fundo'"},
+    {"n": 15, "t": "2:20-2:28", "speaker": "luna", "fala": "Tô com saudade do meu travesseiro... mas que viagem linda, hein?", "visual": "As duas se abraçam flutuando olhando a Terra [Bulldog_and_dachshund_hugging_alien / Dogs_hugging_alien_on_spaceship]", "musica": "ponte — 'mais lindo que um doce de maçã'"},
+    {"n": 16, "t": "2:28-2:37", "speaker": null, "visual": "Fiscal Alien azul aparece acenando com careta [Dogs_meeting_alien_in_space]", "musica": "ponte termina, refrão final chegando"},
+    {"n": 17, "t": "2:37-2:47", "speaker": "frida", "fala": "Vem com a gente pro clube, amigo! Tem biscoito pra todo mundo!", "visual": "As duas e o alien giram juntos no espaço [Dogs_playing_tag_on_alien]", "musica": "REFRÃO FINAL — 'Clube das Estrelas, a festa vai começar'"},
+    {"n": 18, "t": "2:47-2:56", "speaker": null, "visual": "Festa espacial: confete de estrelas, palmas, luz dourada [Dogs_and_alien_peeking_meteor]", "musica": "refrão final com coro"},
+    {"n": 19, "t": "2:56-3:00", "speaker": "luna", "fala": "Até a próxima, estrelinha! Volta pra brincar!", "visual": "Estrelinha pisca e se dissolve em poeira dourada [Dogs_exploring_glowing_alien_planet]", "musica": "instrumental final 'tchan!'"},
+    {"n": 20, "t": "3:00-3:02", "speaker": null, "visual": "CARD FINAL: Frida e Luna acenando + CTA 'Se inscreve!' (zona segura 300px respeitada)", "musica": "silêncio 2s"}
+  ]
+}

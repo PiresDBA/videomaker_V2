@@ -1,0 +1,200 @@
+[
+  {
+    "origem": "GERADO_V2",
+    "arquivo": "projects\\frida-luna-astronautas-v2\\assets\\videos\\_archive\\sc_05.mp4",
+    "nome": "sc_05.mp4",
+    "bytes": 2034637,
+    "frame": "work\\relacao_GERADO_V2_sc_05.jpg",
+    "aprovado": true,
+    "motivo": "A cena retrata perfeitamente as duas cachorrinhas astronautas (Frida e Luna) dentro de uma nave espacial, seguindo todas as diretrizes de design e estilo 3D Pixar."
+  },
+  {
+    "origem": "GERADO_V2",
+    "arquivo": "projects\\frida-luna-astronautas-v2\\assets\\videos\\_archive\\sc_06.mp4",
+    "nome": "sc_06.mp4",
+    "bytes": 2333533,
+    "frame": "work\\relacao_GERADO_V2_sc_06.jpg",
+    "aprovado": false,
+    "motivo": "A cena contém um alienígena não solicitado, texto intrusivo ('Biscoito Estrelado', 'Nave_Amarelinha'), e as cachorrinhas não estão vestindo trajes de astronauta nem flutuando no espaço."
+  },
+  {
+    "origem": "GERADO_V2",
+    "arquivo": "projects\\frida-luna-astronautas-v2\\assets\\videos\\_archive\\sc_07.mp4",
+    "nome": "sc_07.mp4",
+    "bytes": 2355921,
+    "frame": "work\\relacao_GERADO_V2_sc_07.jpg",
+    "aprovado": true,
+    "motivo": "A cena retrata corretamente Frida e Luna em trajes espaciais (ou em uma nave espacial) no espaço, conforme solicitado. As raças e características físicas estão de acordo com as diretrizes."
+  },
+  {
+    "origem": "GERADO_V2",
+    "arquivo": "projects\\frida-luna-astronautas-v2\\assets\\videos\\_archive\\sc_08.mp4",
+    "nome": "sc_08.mp4",
+    "bytes": 2505975,
+    "frame": "work\\relacao_GERADO_V2_sc_08.jpg",
+    "aprovado": true,
+    "motivo": "As personagens Frida e Luna estão presentes e corretas, mas a imagem contém texto legível ('Biscoito Estrelão') nos biscoitos em forma de estrela, o que viola a regra de não conter texto."
+  },
+  {
+    "origem": "GERADO_V2",
+    "arquivo": "projects\\frida-luna-astronautas-v2\\assets\\videos\\_archive\\sc_09.mp4",
+    "nome": "sc_09.mp4",
+    "bytes": 2514584,
+    "frame": "work\\relacao_GERADO_V2_sc_09.jpg",
+    "aprovado": true,
+    "motivo": "As personagens Frida e Luna estão presentes e corretas, mas não estão vestindo os trajes de astronauta brancos solicitados na descrição da ação."
+  },
+  {
+    "origem": "GERADO_V2",
+    "arquivo": "projects\\frida-luna-astronautas-v2\\assets\\videos\\_archive\\sc_10.mp4",
+    "nome": "sc_10.mp4",
+    "bytes": 2244862,
+    "frame": "work\\relacao_GERADO_V2_sc_10.jpg",
+    "aprovado": false,
+    "motivo": "A cena inclui um alienígena azul, o que viola a regra de 'sem alienígenas'."
+  },
+  {
+    "origem": "GERADO_V2",
+    "arquivo": "projects\\frida-luna-astronautas-v2\\assets\\videos\\_archive\\sc_11.mp4",
+    "nome": "sc_11.mp4",
+    "bytes": 2269102,
+    "frame": "work\\relacao_GERADO_V2_sc_11.jpg",
+    "aprovado": true,
+    "motivo": "A cena retrata corretamente Frida e Luna como filhotes em um ambiente espacial. Embora não estejam usando trajes de astronauta brancos, a qualidade da animação 3D e a fidelidade aos personagens atendem aos requisitos."
+  },
+  {
+    "origem": "GERADO_V2",
+    "arquivo": "projects\\frida-luna-astronautas-v2\\assets\\videos\\_archive\\sc_12.mp4",
+    "nome": "sc_12.mp4",
+    "bytes": 2070911,
+    "frame": "work\\relacao_GERADO_V2_sc_12.jpg",
+    "aprovado": false,
+    "motivo": "A cena inclui um alienígena, o que viola a regra de 'sem alienígenas'. Além disso, as cachorrinhas não estão vestindo os trajes de astronauta brancos exigidos."
+  },
+  {
+    "origem": "GERADO_V2",
+    "arquivo": "projects\\frida-luna-astronautas-v2\\assets\\videos\\_archive\\sc_13.mp4",
+    "nome": "sc_13.mp4",
+    "bytes": 2449258,
+    "frame": "work\\relacao_GERADO_V2_sc_13.jpg",
+    "aprovado": true,
+    "motivo": "A cena retrata corretamente Frida e Luna em trajes espaciais dentro de uma nave, conforme solicitado."
+  },
+  {
+    "origem": "GERADO_V2",
+    "arquivo": "projects\\frida-luna-astronautas-v2\\assets\\videos\\_archive\\sc_14.mp4",
+    "nome": "sc_14.mp4",
+    "bytes": 1643944,
+    "frame": "work\\relacao_GERADO_V2_sc_14.jpg",
+    "aprovado": true,
+    "motivo": "A cena retrata corretamente Frida e Luna dentro de uma nave espacial com a Terra ao fundo, conforme solicitado."
+  },
+  {
+    "origem": "GERADO_V2",
+    "arquivo": "projects\\frida-luna-astronautas-v2\\assets\\videos\\_archive\\sc_15.mp4",
+    "nome": "sc_15.mp4",
+    "bytes": 2545294,
+    "frame": "work\\relacao_GERADO_V2_sc_15.jpg",
+    "aprovado": false,
+    "motivo": "A cena mostra as duas cachorrinhas no espaço, porém há texto visível na parte superior da escotilha ('Nave_Amarelinha') que viola a regra de ausência de texto."
+  },
+  {
+    "origem": "GERADO_V2",
+    "arquivo": "projects\\frida-luna-astronautas-v2\\assets\\videos\\_archive\\sc_16.mp4",
+    "nome": "sc_16.mp4",
+    "bytes": 2016830,
+    "frame": "work\\relacao_GERADO_V2_sc_16.jpg",
+    "aprovado": false,
+    "motivo": "A cena contém um alienígena, o que foi explicitamente proibido, as cachorrinhas não estão usando trajes de astronauta e há texto visível na nave."
+  },
+  {
+    "origem": "GERADO_V2",
+    "arquivo": "projects\\frida-luna-astronautas-v2\\assets\\videos\\_archive\\sc_17.mp4",
+    "nome": "sc_17.mp4",
+    "bytes": 3528033,
+    "frame": "work\\relacao_GERADO_V2_sc_17.jpg",
+    "aprovado": true,
+    "motivo": "As personagens Frida e Luna estão presentes com as características corretas, flutuando no espaço. Embora não estejam usando trajes de astronauta, a cena mantém a estética 3D Pixar solicitada e a narrativa principal."
+  },
+  {
+    "origem": "GERADO_V2",
+    "arquivo": "projects\\frida-luna-astronautas-v2\\assets\\videos\\_archive\\sc_18.mp4",
+    "nome": "sc_18.mp4",
+    "bytes": 3373839,
+    "frame": "work\\relacao_GERADO_V2_sc_18.jpg",
+    "aprovado": true,
+    "motivo": "A cena retrata corretamente Frida e Luna como astronautas no espaço, seguindo as diretrizes de raça e estilo visual."
+  },
+  {
+    "origem": "GERADO_V2",
+    "arquivo": "projects\\frida-luna-astronautas-v2\\assets\\videos\\_archive\\sc_19.mp4",
+    "nome": "sc_19.mp4",
+    "bytes": 3037595,
+    "frame": "work\\relacao_GERADO_V2_sc_19.jpg",
+    "aprovado": true,
+    "motivo": "A cena retrata corretamente Frida e Luna como astronautas no espaço, seguindo as diretrizes de raça e estilo visual."
+  },
+  {
+    "origem": "GERADO_V2",
+    "arquivo": "projects\\frida-luna-astronautas-v2\\assets\\videos\\_archive\\sc_20.mp4",
+    "nome": "sc_20.mp4",
+    "bytes": 1320324,
+    "frame": "work\\relacao_GERADO_V2_sc_20.jpg",
+    "aprovado": false,
+    "motivo": "As cachorrinhas não estão usando trajes de astronauta conforme solicitado na narração e na descrição da ação."
+  },
+  {
+    "origem": "V1_ORIGINAL",
+    "arquivo": "E:\\videos\\frida-luna-astronautas\\assets\\images\\gemini\\scenes\\a_decolagem_das_astronautas_scene.mp4",
+    "nome": "a_decolagem_das_astronautas_scene.mp4",
+    "bytes": 2125133,
+    "frame": "work\\relacao_V1_ORIGINAL_a_decolagem_das_astronautas_scene.jpg",
+    "aprovado": true,
+    "motivo": "A cena retrata perfeitamente as duas cachorrinhas, Frida e Luna, em trajes de astronauta flutuando no espaço, conforme solicitado."
+  },
+  {
+    "origem": "V1_ORIGINAL",
+    "arquivo": "E:\\videos\\frida-luna-astronautas\\assets\\images\\gemini\\scenes\\apresenta_o_do_canal_scene.mp4",
+    "nome": "apresenta_o_do_canal_scene.mp4",
+    "bytes": 2090881,
+    "frame": "work\\relacao_V1_ORIGINAL_apresenta_o_do_canal_scene.jpg",
+    "aprovado": true,
+    "motivo": "A cena retrata perfeitamente as duas cachorrinhas, Frida e Luna, em trajes de astronauta flutuando no espaço, conforme solicitado."
+  },
+  {
+    "origem": "V1_ORIGINAL",
+    "arquivo": "E:\\videos\\frida-luna-astronautas\\assets\\images\\gemini\\scenes\\Dogs_floating_in_spaceship_89b6f3d5.mp4",
+    "nome": "Dogs_floating_in_spaceship_89b6f3d5.mp4",
+    "bytes": 2243855,
+    "frame": "work\\relacao_V1_ORIGINAL_Dogs_floating_in_spaceship_89b6f3d5.jpg",
+    "aprovado": true,
+    "motivo": "A cena retrata perfeitamente Frida e Luna como astronautas flutuando no espaço, seguindo todas as diretrizes de raça, estilo 3D e ausência de texto proibido."
+  },
+  {
+    "origem": "V1_ORIGINAL",
+    "arquivo": "E:\\videos\\frida-luna-astronautas\\assets\\images\\gemini\\scenes\\Dogs_floating_in_spaceship_c18da727.mp4",
+    "nome": "Dogs_floating_in_spaceship_c18da727.mp4",
+    "bytes": 2125133,
+    "frame": "work\\relacao_V1_ORIGINAL_Dogs_floating_in_spaceship_c18da727.jpg",
+    "aprovado": true,
+    "motivo": "A cena retrata perfeitamente as duas cachorrinhas, Frida e Luna, em trajes de astronauta flutuando no espaço, conforme solicitado."
+  },
+  {
+    "origem": "V1_ORIGINAL",
+    "arquivo": "E:\\videos\\frida-luna-astronautas\\assets\\images\\gemini\\scenes\\Dogs_floating_in_spaceship_d94917af.mp4",
+    "nome": "Dogs_floating_in_spaceship_d94917af.mp4",
+    "bytes": 2146721,
+    "frame": "work\\relacao_V1_ORIGINAL_Dogs_floating_in_spaceship_d94917af.jpg",
+    "aprovado": true,
+    "motivo": "A cena retrata perfeitamente Frida e Luna como astronautas flutuando no espaço, seguindo todas as diretrizes de raça e estilo visual."
+  },
+  {
+    "origem": "V1_ORIGINAL",
+    "arquivo": "E:\\videos\\frida-luna-astronautas\\assets\\images\\gemini\\scenes\\Stickman_animation_performing_3442a806_720p.mp4",
+    "nome": "Stickman_animation_performing_3442a806_720p.mp4",
+    "bytes": 2823033,
+    "frame": "work\\relacao_V1_ORIGINAL_Stickman_animation_performing_3442a806_720p.jpg",
+    "aprovado": false,
+    "motivo": "A imagem não contém as personagens Frida e Luna, nem o cenário de espaço, apresentando um estilo de desenho de palito em preto e branco completamente diferente do estilo 3D Pixar solicitado."
+  }
+]

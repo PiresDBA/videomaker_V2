@@ -49,6 +49,18 @@ def _load_playful_font(size: int):
     return ImageFont.load_default()
 
 
+def is_musical_script(script_data: dict[str, Any]) -> bool:
+    """Regra global: videoclipes musicais usam Shorts sem avatares."""
+    fields = (
+        script_data.get("format"),
+        script_data.get("genre"),
+        script_data.get("type"),
+        script_data.get("title"),
+    )
+    blob = " ".join(str(value or "") for value in fields).lower()
+    return any(token in blob for token in ("musical", "videoclipe", "music video"))
+
+
 def resolve_split_avatar_states(speaker: str, speech_level: int) -> tuple[bool, bool]:
     """Regra estrita de sincronia labial nos Shorts:
     - Frida so mexe a boca quando `speaker == 'frida'` e `speech_level > 0`.
@@ -267,9 +279,13 @@ def export_motion_short_9_16(
     hook_badge: str = "FRIDA & LUNA",
     engine: str = "auto",
     target_seconds: float | None = None,
+    window_override: tuple[float, float] | None = None,
 ) -> Path:
-    """Exporta Short 9:16 com Motion Graphics (barra de progresso + Hook + Pop Captions ou Remotion)."""
-    st, en = select_best_short_window(visual_clips, target_seconds=target_seconds)
+    """Exporta Short 9:16 sem avatares, com Motion Graphics e Pop Captions."""
+    if window_override is not None:
+        st, en = window_override
+    else:
+        st, en = select_best_short_window(visual_clips, target_seconds=target_seconds)
     dur = max(1.0, round(en - st, 3))
     out_short.parent.mkdir(parents=True, exist_ok=True)
 
@@ -838,8 +854,18 @@ def export_split_short_70_30(
     en: float,
     hook_badge: str = "ELAS FALARAM?!",
     variant: str = "hook",
+    with_avatars: bool = True,
 ) -> Path:
-    """Gera Short 9:16 Split-Screen 70% topo (filme) / 30% base (Frida & Luna alegres com sincronia estrita)."""
+    """Gera Short 9:16; videoclipes musicais usam crop vertical sem avatares."""
+    if not with_avatars:
+        return export_motion_short_9_16(
+            master_16_9,
+            visual_clips,
+            out_short,
+            hook_badge=hook_badge,
+            engine="motion_hud",
+            window_override=(st, en),
+        )
     dur = max(1.0, round(en - st, 3))
     top_h = SHORT_SPLIT_TOP_H  # 1344 (70%)
     out_short.parent.mkdir(parents=True, exist_ok=True)
@@ -913,9 +939,13 @@ def export_split_short_60_40(
     en: float,
     hook_badge: str = "ELAS FALARAM?!",
     variant: str = "hook",
+    with_avatars: bool = True,
 ) -> Path:
     """Alias de compatibilidade que redireciona para o layout oficial Split 70/30 infantil."""
-    return export_split_short_70_30(master_16_9, visual_clips, out_short, st=st, en=en, hook_badge=hook_badge, variant=variant)
+    return export_split_short_70_30(
+        master_16_9, visual_clips, out_short, st=st, en=en,
+        hook_badge=hook_badge, variant=variant, with_avatars=with_avatars,
+    )
 
 
 def export_3_shorts_pack(
@@ -925,13 +955,14 @@ def export_3_shorts_pack(
     slug: str,
     hook_badge: str = "ELAS FALARAM?!",
     target_seconds: float | None = None,
+    with_avatars: bool = True,
 ) -> list[Path]:
-    """Gera 3 Shorts 9:16 Split-Screen 70/30 distintos por episodio + copia compatibilidade."""
+    """Gera 3 Shorts 9:16; `with_avatars=False` obriga crop vertical sem PiP."""
     windows = select_3_short_windows(visual_clips, target_seconds=target_seconds)
     out_paths: list[Path] = []
     for idx, win in enumerate(windows):
         out_p = output_dir / f"{slug}_short_{win['name']}.mp4"
-        badge = hook_badge if idx == 0 and hook_badge else win["badge"]
+        badge = hook_badge if (idx == 0 or not with_avatars) and hook_badge else win["badge"]
         export_split_short_70_30(
             master_16_9,
             visual_clips,
@@ -940,6 +971,7 @@ def export_3_shorts_pack(
             en=win["end"],
             hook_badge=badge,
             variant=win["variant"],
+            with_avatars=with_avatars,
         )
         out_paths.append(out_p)
     compat = output_dir / f"{slug}_short_9x16.mp4"
