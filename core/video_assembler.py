@@ -60,6 +60,18 @@ def _fmt_ass_time(seconds: float) -> str:
     return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
 
+_POP_ENTRIES = ("pop", "bounce", "grow")
+
+
+def _pop_entry_tag(entry: str, color: str) -> str:
+    """Tag ASS de entrada escalonada para bloco de palavras: pop (default), bounce ou grow."""
+    if entry == "bounce":
+        return r"{\c" + color + r"\fscx92\fscy92\t(0,70,\fscx118\fscy118)\t(70,130,\fscx100\fscy100)}"
+    if entry == "grow":
+        return r"{\c" + color + r"\fscx92\fscy92\t(0,90,\fscx58\fscy58)\t(90,200,\fscx100\fscy100)}"
+    return r"{\c" + color + r"\fscx92\fscy92\t(0,90,\fscx103\fscy103)}"
+
+
 def write_synced_srt(visual_clips: list[dict[str, Any]], out_srt: Path, offset_s: float = 0.0) -> Path:
     """Gera .srt usando timestamps reais medidos (texto original acentuado)."""
     blocks = []
@@ -94,8 +106,20 @@ def write_pop_ass(
     font_size: int = 62,
     offset_s: float = 0.0,
     words_per_chunk: int = 4,
+    entry: str = "pop",
 ) -> Path:
-    """Gera legenda pop dinamica ASS (blocos de 2-4 palavras) com cor por personagem."""
+    """Gera legenda pop dinamica ASS (blocos de 2-4 palavras) com cor por personagem.
+
+    `entry` controla a animacao de entrada: "pop" (padrao atual), "bounce" ou "grow".
+    """
+    style_lines = [
+        f"Style: Pop,Arial Rounded MT Bold,{font_size},&H00FFFFFF,&H0000FFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,4,2,2,48,48,{margin_v},1",
+    ]
+    if entry == "bounce":
+        style_lines.append(f"Style: PopBounce,Arial Rounded MT Bold,{font_size + 6},&H00FFFFFF,&H0000FFFF,&H004E1D34,&H80000000,-1,0,0,0,108,108,1,0,1,6,3,2,48,48,{margin_v},1")
+    style_lines.append("")
+    style_lines.append("[Events]")
+    style_lines.append("Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text")
     header = "\n".join([
         "[Script Info]",
         "ScriptType: v4.00+",
@@ -106,10 +130,7 @@ def write_pop_ass(
         "",
         "[V4+ Styles]",
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-        f"Style: Pop,Arial Rounded MT Bold,{font_size},&H00FFFFFF,&H0000FFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,4,2,2,48,48,{margin_v},1",
-        "",
-        "[Events]",
-        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+        *style_lines,
     ])
     lines = [header]
     seen: set[str] = set()
@@ -132,8 +153,9 @@ def write_pop_ass(
         for k, ch in enumerate(chunks):
             cs = max(0.0, st + k * c_dur)
             ce = max(cs + 0.08, st + (k + 1) * c_dur)
-            tag = r"{\c" + color + r"\fscx92\fscy92\t(0,90,\fscx103\fscy103)}"
-            lines.append(f"Dialogue: 0,{_fmt_ass_time(cs)},{_fmt_ass_time(ce)},Pop,,0,0,0,,{tag}{ch}")
+            tag = _pop_entry_tag(entry, color)
+            chunk_style = "Pop" if entry == "pop" else ("PopBounce" if entry == "bounce" else "Pop")
+            lines.append(f"Dialogue: 0,{_fmt_ass_time(cs)},{_fmt_ass_time(ce)},{chunk_style},,0,0,0,,{tag}{ch}")
 
     out_ass.parent.mkdir(parents=True, exist_ok=True)
     out_ass.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -705,10 +727,12 @@ def export_short_9_16(
     hook_badge: str = "FRIDA & LUNA",
     engine: str = "auto",
     target_seconds: float | None = None,
+    entry: str = "pop",
 ) -> Path:
     """Delega para core.motion_shorts (Remotion / FFmpeg Motion HUD)."""
     return export_motion_short_9_16(
-        master_16_9, visual_clips, out_short, hook_badge=hook_badge, engine=engine, target_seconds=target_seconds
+        master_16_9, visual_clips, out_short, hook_badge=hook_badge, engine=engine, target_seconds=target_seconds,
+        entry=entry,
     )
 
 
@@ -1080,7 +1104,7 @@ def assemble_video(
     audio_idx = in_idx
     _run_h264_ffmpeg(
         cmd + ["-filter_complex", ";".join(filters), "-map", prev, "-map", f"{audio_idx}:a"],
-        ["-c:a", "copy", "-shortest", "-movflags", "+faststart", str(out_mp4)],
+        ["-t", f"{total_dur:.3f}", "-c:a", "copy", "-shortest", "-movflags", "+faststart", str(out_mp4)],
         quality="master",
         cwd=str(work_dir),
     )

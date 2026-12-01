@@ -108,6 +108,27 @@ def _fmt_ass_time(seconds: float) -> str:
     return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
 
+_SHORT_ENTRIES = ("pop", "bounce", "grow")
+
+
+def _short_chunk_tag(entry: str, p_col: str, o_col: str) -> str:
+    """Tag ASS de entrada escalonada para bloco de palavras: pop (default), bounce ou grow."""
+    if entry == "bounce":
+        return r"{\c" + p_col + r"\3c" + o_col + r"\fscx88\fscy88\t(0,70,\fscx122\fscy122)\t(70,130,\fscx100\fscy100)}"
+    if entry == "grow":
+        return r"{\c" + p_col + r"\3c" + o_col + r"\fscx88\fscy88\t(0,90,\fscx62\fscy62)\t(90,200,\fscx100\fscy100)}"
+    return r"{\c" + p_col + r"\3c" + o_col + r"\fscx88\fscy88\t(0,90,\fscx106\fscy106)\t(90,170,\fscx100\fscy100)}"
+
+
+def _short_hook_tag(entry: str) -> str:
+    """Tag ASS de entrada para o gancho (HookTop): pop (default), bounce ou grow."""
+    if entry == "bounce":
+        return r"{\fscx80\fscy80\t(0,60,\fscx126\fscy126)\t(60,140,\fscx100\fscy100)}"
+    if entry == "grow":
+        return r"{\fscx80\fscy80\t(0,90,\fscx72\fscy72)\t(90,240,\fscx100\fscy100)}"
+    return r"{\fscx80\fscy80\t(0,180,\fscx109\fscy109)\t(180,320,\fscx100\fscy100)}"
+
+
 def build_word_captions(visual_clips: list[dict[str, Any]], offset_s: float = 0.0, end_s: float = 9999.0) -> list[dict[str, Any]]:
     """Constroi lista de palavras cronometradas para Remotion CaptionOverlay ou ASS."""
     words_out: list[dict[str, Any]] = []
@@ -145,8 +166,17 @@ def write_short_pop_ass(
     dur: float,
     split_mode: bool = False,
     variant: str = "hook",
+    entry: str = "pop",
 ) -> Path:
-    """Gera legendas pop infantis arredondadas + gancho animado ASS para o Short 9:16."""
+    """Gera legendas pop infantis arredondadas + gancho animado ASS para o Short 9:16.
+
+    `entry` controla a animacao de entrada: "pop" (padrao atual), "bounce" (estilo
+    PopBounce com overshoot) ou "grow" (crescimento progressivo). Estilos adicionais
+    de caption para o Short 9:16.
+    """
+    if entry not in _SHORT_ENTRIES:
+        entry = "pop"
+    chunk_style = "PopBounce" if entry == "bounce" else "Pop"
     # No Split 70/30, as legendas ficam na parte inferior do filme de cima (y ~ 1215..1310),
     # acima da faixa de avatares (y = 1344..1920) e 100% livres da UI do YouTube.
     margin_v = SHORT_SPLIT_BOT_H + 34 if split_mode else SHORT_SAFE_BOTTOM_PX
@@ -161,6 +191,12 @@ def write_short_pop_ass(
         "secundario": ("&H008CFF9E", "&H001D3D18"),
     }
 
+    style_lines = [
+        f"Style: Pop,Arial Rounded MT Bold,64,&H00FFFFFF,&H0000FFFF,&H004E1D34,&H80000000,-1,0,0,0,100,100,1,0,1,6,3,2,54,54,{margin_v},1",
+    ]
+    if entry == "bounce":
+        style_lines.append(f"Style: PopBounce,Arial Rounded MT Bold,68,&H00FFFFFF,&H0000FFFF,&H00581A36,&H80000000,-1,0,0,0,108,108,1,0,1,6,3,2,54,54,{margin_v},1")
+    style_lines.append(f"Style: HookTop,Arial Rounded MT Bold,70,{hook_primary},&H00FFFFFF,{hook_outline},&H96000000,-1,0,0,0,100,100,1,0,1,7,4,8,44,44,108,1")
     header = "\n".join([
         "[Script Info]",
         "ScriptType: v4.00+",
@@ -171,8 +207,7 @@ def write_short_pop_ass(
         "",
         "[V4+ Styles]",
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-        f"Style: Pop,Arial Rounded MT Bold,64,&H00FFFFFF,&H0000FFFF,&H004E1D34,&H80000000,-1,0,0,0,100,100,1,0,1,6,3,2,54,54,{margin_v},1",
-        f"Style: HookTop,Arial Rounded MT Bold,70,{hook_primary},&H00FFFFFF,{hook_outline},&H96000000,-1,0,0,0,100,100,1,0,1,7,4,8,44,44,108,1",
+        *style_lines,
         "",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
@@ -181,7 +216,7 @@ def write_short_pop_ass(
     if hook_badge.strip():
         lines.append(
             f"Dialogue: 1,0:00:00.00,{_fmt_ass_time(min(dur, 4.5))},HookTop,,0,0,0,,"
-            r"{\fscx80\fscy80\t(0,180,\fscx109\fscy109)\t(180,320,\fscx100\fscy100)}"
+            + _short_hook_tag(entry)
             + hook_badge.upper()
         )
 
@@ -208,8 +243,8 @@ def write_short_pop_ass(
         for k, ch in enumerate(chunks):
             cs = max(0.0, st + k * cdur)
             ce = min(dur, max(cs + 0.08, st + (k + 1) * cdur))
-            tag = r"{\c" + p_col + r"\3c" + o_col + r"\fscx88\fscy88\t(0,90,\fscx106\fscy106)\t(90,170,\fscx100\fscy100)}"
-            lines.append(f"Dialogue: 0,{_fmt_ass_time(cs)},{_fmt_ass_time(ce)},Pop,,0,0,0,,{tag}{ch}")
+            tag = _short_chunk_tag(entry, p_col, o_col)
+            lines.append(f"Dialogue: 0,{_fmt_ass_time(cs)},{_fmt_ass_time(ce)},{chunk_style},,0,0,0,,{tag}{ch}")
 
     out_ass.parent.mkdir(parents=True, exist_ok=True)
     out_ass.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -280,6 +315,7 @@ def export_motion_short_9_16(
     engine: str = "auto",
     target_seconds: float | None = None,
     window_override: tuple[float, float] | None = None,
+    entry: str = "pop",
 ) -> Path:
     """Exporta Short 9:16 sem avatares, com Motion Graphics e Pop Captions."""
     if window_override is not None:
@@ -295,7 +331,7 @@ def export_motion_short_9_16(
     subprocess.run(
         [FFMPEG_EXE, "-y", "-v", "error", "-ss", f"{st:.3f}", "-t", f"{dur:.3f}", "-i", str(master_16_9),
          "-vf", f"crop={crop_w}:ih:{x_pan}:0,scale={SHORT_WIDTH}:{SHORT_HEIGHT}:flags=lanczos,setsar=1",
-         "-c:v", "libx264", "-preset", "veryfast", "-crf", "17",
+         "-c:v", "libx264", "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p",
          "-c:a", "aac", "-b:a", "192k", str(base_9_16)],
         check=True,
     )
@@ -307,7 +343,7 @@ def export_motion_short_9_16(
 
         ass_short = out_short.with_suffix(".ass")
         win_clips = [c for c in visual_clips if float(c["end"]) > st and float(c["start"]) < en]
-        write_short_pop_ass(win_clips, ass_short, hook_badge=hook_badge, offset_s=st, dur=dur, split_mode=False)
+        write_short_pop_ass(win_clips, ass_short, hook_badge=hook_badge, offset_s=st, dur=dur, split_mode=False, entry=entry)
 
         vf = (
             f"drawbox=x=0:y=0:w={SHORT_WIDTH}:h=16:color=black@0.40:t=fill,"
@@ -316,7 +352,7 @@ def export_motion_short_9_16(
         )
         subprocess.run(
             [FFMPEG_EXE, "-y", "-v", "error", "-i", str(base_9_16),
-             "-vf", vf, "-c:v", "libx264", "-preset", "medium", "-crf", "18",
+             "-vf", vf, "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-t", f"{dur:.3f}", "-pix_fmt", "yuv420p",
              "-c:a", "copy", "-movflags", "+faststart", str(out_short)],
             cwd=str(ass_short.parent),
             check=True,
@@ -855,6 +891,7 @@ def export_split_short_70_30(
     hook_badge: str = "ELAS FALARAM?!",
     variant: str = "hook",
     with_avatars: bool = True,
+    entry: str = "pop",
 ) -> Path:
     """Gera Short 9:16; videoclipes musicais usam crop vertical sem avatares."""
     if not with_avatars:
@@ -865,6 +902,7 @@ def export_split_short_70_30(
             hook_badge=hook_badge,
             engine="motion_hud",
             window_override=(st, en),
+            entry=entry,
         )
     dur = max(1.0, round(en - st, 3))
     top_h = SHORT_SPLIT_TOP_H  # 1344 (70%)
@@ -905,7 +943,7 @@ def export_split_short_70_30(
             return export_motion_short_9_16(master_16_9, visual_clips, out_short, hook_badge=hook_badge, engine="motion_hud")
 
         win_clips = [c for c in visual_clips if float(c["end"]) > st and float(c["start"]) < en]
-        write_short_pop_ass(win_clips, ass_short, hook_badge=hook_badge, offset_s=st, dur=dur, split_mode=True, variant=variant)
+        write_short_pop_ass(win_clips, ass_short, hook_badge=hook_badge, offset_s=st, dur=dur, split_mode=True, variant=variant, entry=entry)
 
         fc = (
             f"[0:v]fps={VIDEO_FPS},setpts=PTS-STARTPTS[tv];"
@@ -919,7 +957,7 @@ def export_split_short_70_30(
             [FFMPEG_EXE, "-y", "-v", "error", "-i", str(tmp_top), "-i", str(tmp_bot), "-i", str(tmp_audio),
              "-filter_complex", fc, "-map", "[vout]", "-map", "2:a",
              "-r", str(VIDEO_FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
-             "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(out_short)],
+             "-c:a", "aac", "-b:a", "192k", "-shortest", "-t", f"{dur:.3f}", "-movflags", "+faststart", str(out_short)],
             cwd=str(ass_short.parent),
             check=True,
         )
@@ -956,6 +994,7 @@ def export_3_shorts_pack(
     hook_badge: str = "ELAS FALARAM?!",
     target_seconds: float | None = None,
     with_avatars: bool = True,
+    entry: str = "pop",
 ) -> list[Path]:
     """Gera 3 Shorts 9:16; `with_avatars=False` obriga crop vertical sem PiP."""
     windows = select_3_short_windows(visual_clips, target_seconds=target_seconds)
@@ -972,6 +1011,7 @@ def export_3_shorts_pack(
             hook_badge=badge,
             variant=win["variant"],
             with_avatars=with_avatars,
+            entry=entry,
         )
         out_paths.append(out_p)
     compat = output_dir / f"{slug}_short_9x16.mp4"
