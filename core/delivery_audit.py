@@ -24,6 +24,7 @@ import json
 import math
 import subprocess
 import sys
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -169,6 +170,7 @@ def load_approved_index() -> set[str]:
     return {r["sha256"] for r in data.get("images", [])}
 
 
+@lru_cache(maxsize=1024)
 def signature(path: Path, size: int = 32) -> tuple[list[float], list[float]]:
     """Assinatura robusta a crop/Ken Burns: pixels normalizados + histograma HSV."""
     im = Image.open(path).convert("RGB").resize((size, size), Image.Resampling.BILINEAR)
@@ -209,6 +211,9 @@ def sim(a: tuple[list[float], list[float]], b: tuple[list[float], list[float]]) 
 
 
 def _extract(video: Path, t: float, out: Path) -> Path | None:
+    # Cache: se o frame ja foi extraido e esta valido, nao re-roda ffmpeg.
+    if out.exists() and out.stat().st_size > 0:
+        return out
     out.parent.mkdir(parents=True, exist_ok=True)
     r = subprocess.run(
         [FFMPEG_EXE, "-y", "-v", "error", "-ss", f"{t:.3f}", "-i", str(video),
@@ -218,6 +223,7 @@ def _extract(video: Path, t: float, out: Path) -> Path | None:
     return out if r.returncode == 0 and out.exists() else None
 
 
+@lru_cache(maxsize=512)
 def _dur(video: Path) -> float:
     ffprobe = Path(FFMPEG_EXE).with_name("ffprobe.exe")
     r = subprocess.run(

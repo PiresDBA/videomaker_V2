@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import unicodedata
 import urllib.error
@@ -66,7 +67,8 @@ PHONETIC_PT_RULES: tuple[tuple[str, str], ...] = (
     (r"\bgatinho\b", "cachorro"),
 )
 
-_WHISPER_MODEL = None
+_WHISPER_MODELS: dict[str, Any] = {}
+_WHISPER_LOCK = threading.Lock()
 _KEY_ROTATION = itertools.count()
 _CHIRP3_CREDS_CACHE: dict[str, Any] = {}
 
@@ -80,6 +82,20 @@ def normalize_phonetics_pt(text: str) -> str:
         out = re.sub(pat, repl, out, flags=re.I)
     out = re.sub(r"\s+([,.!?;:])", r"\1", out)
     return " ".join(out.split())
+
+
+def _get_whisper(model_name: str = "small"):
+    with _WHISPER_LOCK:
+        cached = _WHISPER_MODELS.get(model_name)
+        if cached is not None:
+            return cached
+        from faster_whisper import WhisperModel
+        try:
+            model = WhisperModel(model_name, device="cuda", compute_type="float16")
+        except Exception:
+            model = WhisperModel(model_name, device="cpu", compute_type="int8", cpu_threads=CPU_WORKERS)
+        _WHISPER_MODELS[model_name] = model
+        return model
 
 
 def _norm_for_compare(text: str) -> list[str]:
