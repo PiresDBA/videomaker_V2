@@ -17,12 +17,15 @@ from config import ENV_FILE
 from core.media_studio import detect_split_collage, fit_aspect_jpeg
 from core.script_engine import (
     SYSTEM_PROMPT,
-    _call_gemini_text_api,
-    _get_google_keys,
+    call_gemini_text_api,
     extract_json_object,
+    get_google_keys,
     normalize_script_records,
     validate_script_schema,
 )
+# Backwards-compatible aliases
+_call_gemini_text_api = call_gemini_text_api
+_get_google_keys = get_google_keys
 from vendor.env_keys import load_env_key  # noqa: E402
 
 
@@ -35,7 +38,7 @@ def audit_image_with_vision(
     fail_closed: bool = False,
 ) -> dict[str, Any]:
     """Compara uma imagem real com a cena/cenario/narracao esperados usando Gemini Vision."""
-    keys = _get_google_keys()
+    keys = get_google_keys()
     if not keys:
         return {"checked": False, "ok": not fail_closed, "reason": "sem chave Google para Vision"}
 
@@ -221,13 +224,13 @@ def import_and_upgrade_legacy(
             f"IMPORTANTE: Frida é uma buldogue inglesa caramelo-dourada de colar de pérolas (NUNCA Golden Retriever, nunca preta/branca manchada); Luna é uma dachshund salsicha marrom-chocolate de correntinhas douradas (NUNCA Cocker Spaniel).\n"
             f"BASE DA HISTÓRIA:\n{summary_text}"
         )
-        raw_resp = _call_gemini_text_api(prompt)
+        raw_resp = call_gemini_text_api(prompt)
         parsed = normalize_script_records(extract_json_object(raw_resp))
         errs = validate_script_schema(parsed)
         for _retry in range(2):
             if not errs:
                 break
-            raw_resp = _call_gemini_text_api(prompt + f"\n\nCORRIJA EXATAMENTE ESTES ERROS: {'; '.join(errs)}")
+            raw_resp = call_gemini_text_api(prompt + f"\n\nCORRIJA EXATAMENTE ESTES ERROS: {'; '.join(errs)}")
             parsed = normalize_script_records(extract_json_object(raw_resp))
             errs = validate_script_schema(parsed)
         out_script.write_text(json.dumps(parsed, ensure_ascii=False, indent=2), encoding="utf-8")

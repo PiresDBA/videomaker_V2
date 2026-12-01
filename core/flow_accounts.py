@@ -66,11 +66,7 @@ def default_accounts_config() -> dict[str, Any]:
                 "id": f"acc_{i}",
                 "label": f"Conta Google {i}",
                 "cdp_port": 18799 + i,
-                "profile_dir": (
-                    str(BASE_DIR / ".chrome-flow-accounts" / f"acc_{i}")
-                    if (BASE_DIR / ".chrome-flow-accounts" / f"acc_{i}").exists() or i != 1
-                    else r"C:\videomaker\.chrome-gemini-profile"
-                ),
+                "profile_dir": str(BASE_DIR / ".chrome-flow-accounts" / f"acc_{i}"),
                 "project_url": DEFAULT_FLOW_PROJECT_URL if i == 1 else "",
                 "enabled": True,
             }

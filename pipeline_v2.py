@@ -23,7 +23,6 @@ import core.pacing_planner as _pacing_mod
 import core.self_audit as _audit_mod
 from core.avatar_studio import build_luna_avatar_pack
 from core.flow_accounts import FlowStageWatchdog, load_accounts_config
-from core.flow_continuity import FLOW_YOUTHFUL_PUPPY_STYLE_PREFIX
 from core.logging_manager import begin_run_logging, mark_project_completed
 from core.legacy_auditor import batch_scan_legacy_root, import_and_upgrade_legacy
 from core.media_studio import (
@@ -259,7 +258,6 @@ def run_pipeline(args: argparse.Namespace) -> int:
     if getattr(args, "target_minutes", None):
         script_data["target_minutes"] = float(args.target_minutes)
     else:
-        # Regra 26: recomenda duracao automatica pelo material disponivel ja reaproveitado.
         n_vid = len([p for p in videos_dir.glob("*.mp4") if p.stat().st_size > 50_000]) if videos_dir.exists() else 0
         n_img = len(list(images_dir.glob("*.jpg"))) if images_dir.exists() else 0
         recommended = recommend_target_minutes(n_vid, n_img)
@@ -292,7 +290,6 @@ def run_pipeline(args: argparse.Namespace) -> int:
 
     # 3. TTS EMOCIONAL EMBUTIDO + PORTAO DE PROSODIA + WHISPER QA
     if getattr(args, "skip_tts", False) and timings_path.exists():
-        # Regra 26 (pipeline redondo): reaproveita falas ja sintetizadas se o roteiro nao mudou.
         timings = json.loads(timings_path.read_text(encoding="utf-8"))
         wavs_ok = all(
             (audio_dir / Path(t.get("wav_path", "")).name).exists()
@@ -324,7 +321,6 @@ def run_pipeline(args: argparse.Namespace) -> int:
         return 0
 
     # 4. RITMO (DIVISAO <= 5s + KEN BURNS + DUAL AVATAR)
-    # Regra 20: cenas que ja tem video Veo nao recebem rajada (evita movimento duplicado).
     existing_video_sids: set[str] = set()
     if videos_dir.exists():
         for vp in videos_dir.glob("*.mp4"):
@@ -341,8 +337,6 @@ def run_pipeline(args: argparse.Namespace) -> int:
     # 5. IMAGENS 16:9 + AUDITORIA CENA-A-CENA (Narracao x Imagem x Personagem x Objeto) + VEO 3.1 LITE (10x 8s)
     target_veo = int(getattr(args, "veo_videos", TARGET_VEO_VIDEOS) or 0)
     flow_accounts = [a for a in load_accounts_config().get("accounts", []) if a.get("enabled", True)]
-    # Detecta SEMPRE os videos Veo ja existentes para APROVEITA-LOS (Regra: nao gerar de novo).
-    # `--skip-veo` so impede gerar NOVos; nunca descarta os que ja estao no disco.
     existing_veo = sorted(
         [p for p in videos_dir.glob("*.mp4") if p.stat().st_size > 50_000],
         key=lambda p: p.name,
@@ -362,7 +356,6 @@ def run_pipeline(args: argparse.Namespace) -> int:
 
     # TRAVA ANTI-REGENERACAO: se existem videos no disco, APROVEITA e NAO gera novos.
     # So gera novos quando nao ha nenhum video E o usuario nao pediu --skip-veo.
-    # (Usuario: "o video ja foi gerado, so estamos mudando vozes e imagens; pare de gerar video".)
     generate_new_veo = should_generate_new_veo(
         skip_veo=bool(getattr(args, "skip_veo", False)),
         target_veo=target_veo,
@@ -403,7 +396,7 @@ def run_pipeline(args: argparse.Namespace) -> int:
         if flow_accounts and (args.force or not recovery_rep_path.exists()):
             try:
                 import asyncio as _asyncio
-                from scripts.recover_flow_media import recover_and_audit
+                from core.flow_recovery import recover_and_audit
 
                 print(
                     "[FlowRecover] Varrendo TODAS as 5 contas Flow (todos os projetos, sem limite) "
@@ -495,7 +488,6 @@ def run_pipeline(args: argparse.Namespace) -> int:
                     )
                     print(f"Veo 3.1 Lite concluidos: {len(veo_map)}/{target_veo}", flush=True)
 
-    # Rajada (burst): deriva os quadros extras a partir da imagem aprovada da cena (0 crédito)
     try:
         from core.burst_montage import derive_burst_frames
         burst_groups: dict[tuple[str, str], list[dict]] = {}

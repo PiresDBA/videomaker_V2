@@ -408,3 +408,8 @@ def generate_script(
         feedback = "; ".join(errs)
 
     raise RuntimeError(f"Falha ao gerar roteiro valido apos {max_attempts} tentativas: {feedback}")
+
+
+# Public aliases (prefer these over underscored names)
+call_gemini_text_api = _call_gemini_text_api
+get_google_keys = _get_google_keys

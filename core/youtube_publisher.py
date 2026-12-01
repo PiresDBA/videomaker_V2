@@ -14,7 +14,7 @@ from config import BASE_DIR, THUMB_HEIGHT, THUMB_WIDTH
 from core.motion_shorts import is_musical_script
 
 DEFAULT_CREDENTIALS_DIR = BASE_DIR / ".credentials"
-YOUTUBE_SCRIPTS_DIR = Path(r"E:\videos\scripts")
+YOUTUBE_SCRIPTS_DIR = DEFAULT_CREDENTIALS_DIR
 SCOPES = [
     "https://www.googleapis.com/auth/youtube.upload",
     "https://www.googleapis.com/auth/youtube.force-ssl",

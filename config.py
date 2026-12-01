@@ -31,8 +31,6 @@ def resolve_ffmpeg() -> tuple[str, str]:
     candidates = [
         (BASE_DIR / "bin" / "ffmpeg.exe", BASE_DIR / "bin" / "ffprobe.exe"),
         (VENDOR_DIR / "ffmpeg" / "bin" / "ffmpeg.exe", VENDOR_DIR / "ffmpeg" / "bin" / "ffprobe.exe"),
-        (Path(r"D:\Utilitarios\ffmpeg\bin\ffmpeg.exe"), Path(r"D:\Utilitarios\ffmpeg\bin\ffprobe.exe")),
-        (Path(r"C:\videomaker\ffmpeg\bin\ffmpeg.exe"), Path(r"C:\videomaker\ffmpeg\bin\ffprobe.exe")),
     ]
     for ff, fp in candidates:
         if ff.exists() and fp.exists():
@@ -52,7 +50,6 @@ def resolve_ffmpeg() -> tuple[str, str]:
 FFMPEG_EXE, FFPROBE_EXE = resolve_ffmpeg()
 
 CPU_WORKERS = min(8, max(4, os.cpu_count() or 6))
-NVENC_WORKERS = 2  # GTX 1060 suporta sessoes NVENC simultaneas com seguranca
 _HAS_NVENC_CACHE: bool | None = None
 
 
@@ -125,14 +122,10 @@ def get_avatar_clips(character: str) -> dict[str, Any]:
 # Limites rigidos de roteiro, ritmo e YouTube Shorts
 SCRIPT_MIN_WORDS = 450
 SCRIPT_MAX_WORDS = 620
-SCRIPT_TARGET_MINUTES = (3, 4)
-CTA_TAIL_SECONDS = 10.0
 
 MAX_IMAGE_SECONDS = 5.0
-MIN_IMAGE_SECONDS = 3.5
 TARGET_BEAT_SECONDS = 4.2
 
-# Regra 20: montagem rica de imagens (sub-clips curtos com xfade simulam "slow motion" sem custo de vídeo)
 RICH_IMAGE_MONTAGE = True
 IMAGE_MONTAGE_BEAT_SECONDS = 1.7
 IMAGE_MONTAGE_MAX_PARTS = 5
@@ -147,7 +140,6 @@ BURST_XFADE_SECONDS = 0.55 # dissolve suave entre os quadros
 SLOWMO_XFADE_SECONDS = 0.55
 BURST_MAX_SCENES = 5  # no maximo 5 cenas de alto impacto por video (evita excesso de slow motion)
 
-# Regra 29: a historia e CONTADA por narracao; personagens entram de vez em quando.
 NARRATION_MIN_RATIO = 0.55  # >= 55% das cenas com narrador
 NARRATION_MAX_CONSECUTIVE = 2  # nunca mais de 2 cenas seguidas so de personagem
 BURST_KEYWORDS = (
@@ -178,7 +170,6 @@ FLOW_VIDEO_ONLY = True
 SHORT_MIN_SECONDS = 30.0
 SHORT_MAX_SECONDS = 40.0
 
-# Regra 26: duracao adaptativa. Se ha material suficiente, o limite curto NAO se aplica.
 ADAPTIVE_DURATION = True
 MIN_VIDEOS_FOR_LONG_EPISODE = 10       # videos Veo/imagem reaproveitaveis
 MIN_IMAGES_FOR_LONG_EPISODE = 60       # imagens aprovadas/reaproveitaveis

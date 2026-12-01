@@ -22,7 +22,7 @@ from config import (
 )
 
 _LOCAL_REMOTION = VENDOR_DIR / "remotion-composer"
-REMOTION_DIR = _LOCAL_REMOTION if _LOCAL_REMOTION.exists() else Path(r"D:\Utilitarios\OpenMontage\remotion-composer")
+REMOTION_DIR = _LOCAL_REMOTION
 
 # Proporcao oficial do Short Split-Screen: 70% topo (filme) / 30% base (avatares alegres)
 SHORT_SPLIT_TOP_RATIO = 0.70

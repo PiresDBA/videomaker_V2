@@ -555,3 +555,8 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+# Public aliases (prefer these over underscored names)
+extract_frame = _extract
+video_duration = _dur

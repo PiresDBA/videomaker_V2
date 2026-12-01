@@ -40,9 +40,6 @@ EARSHOT_DEFAULTS = {
 # gravação real correta (ja cacheadas em assets/sfx_cache).
 FREESOUND_ALIASES: dict[str, str] = {
     "cartoon fanfare": "tada fanfare",
-    "cartoon giggle": "cartoon giggle",
-    "cartoon laugh track": "cartoon laugh track",
-    "xylophone cartoon": "xylophone cartoon",
 }
 
 # Regra 16: ate 3 foleys cartoon por cena, colados no instante da piada.

@@ -27,10 +27,10 @@ from config import FFMPEG_EXE
 from core.delivery_audit import (
     BLACKLIST_PATH,
     INDEX_PATH,
-    _dur,
-    _extract,
+    extract_frame,
     signature,
     sim,
+    video_duration,
 )
 
 FINE_MIN_SIM = 0.62       # frame renderizado x material do clip
@@ -58,12 +58,12 @@ def _scene_video_refs(videos_dir: Path, sid: str, work: Path, n: int = 6) -> lis
     if not videos_dir.exists():
         return refs
     for v in sorted(videos_dir.glob(f"{sid}*.mp4"))[:3]:
-        d = _dur(v)
+        d = video_duration(v)
         if d <= 0.2:
             continue
         for i in range(n):
             t = d * (i + 0.5) / n
-            f = _extract(v, t, work / f"ref_{v.stem}_{i}.png")
+            f = extract_frame(v, t, work / f"ref_{v.stem}_{i}.png")
             if f:
                 refs.append(f)
     return refs
@@ -93,7 +93,7 @@ def audit_fine(
         dur = max(0.15, float(clip.get("duration") or 0.0))
         times = [start + dur * 0.25, start + dur * 0.75]
         jpg = images_dir / f"{cid}.jpg"
-        is_video = bool(clip.get("video_path")) or bool(list(videos_dir.glob(f"{sid}*.mp4"))) if videos_dir.exists() else False
+        is_video = videos_dir.exists() and (bool(clip.get("video_path")) or bool(list(videos_dir.glob(f"{sid}*.mp4"))))
 
         refs: list[Path] = []
         if is_video:
@@ -112,7 +112,7 @@ def audit_fine(
         sims: list[float] = []
         blocked_hit = ""
         for j, t in enumerate(times):
-            frame = _extract(out_video, t, work / f"{cid}_{j}.png")
+            frame = extract_frame(out_video, t, work / f"{cid}_{j}.png")
             if frame is None:
                 continue
             fsig = signature(frame)
@@ -142,7 +142,7 @@ def audit_fine(
     frames: list[tuple[dict[str, Any], Path]] = []
     for r in worst_rows:
         t = float(r["t"]) + 0.4
-        f = _extract(out_video, t, work / f"worst_{r['clip']}.png")
+        f = extract_frame(out_video, t, work / f"worst_{r['clip']}.png")
         if f:
             frames.append((r, f))
     if frames:
