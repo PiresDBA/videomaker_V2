@@ -106,17 +106,6 @@ def _norm_for_compare(text: str) -> list[str]:
     return re.findall(r"[a-z0-9]+", ascii_only)
 
 
-def _get_whisper(model_name: str = "small"):
-    global _WHISPER_MODEL
-    if _WHISPER_MODEL is None:
-        from faster_whisper import WhisperModel
-        try:
-            _WHISPER_MODEL = WhisperModel(model_name, device="cuda", compute_type="float16")
-        except Exception:
-            _WHISPER_MODEL = WhisperModel(model_name, device="cpu", compute_type="int8", cpu_threads=CPU_WORKERS)
-    return _WHISPER_MODEL
-
-
 def probe_duration(path: Path) -> float:
     """Mede duracao real do audio via FFprobe/FFmpeg."""
     if FFPROBE_EXE != FFMPEG_EXE and Path(FFPROBE_EXE).exists():
